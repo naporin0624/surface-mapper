@@ -6,6 +6,8 @@ import { Provider, createStore } from 'jotai';
 import { localeAtom, type Locale } from '../../i18n/locale';
 import type { TileTarget } from '../../editor/tile-group';
 import { Toolbar } from '.';
+import { GridIcon } from '@naporin0624/ui/icons';
+import { glyph, glyphOf } from '../../test/glyph';
 
 afterEach(cleanup);
 
@@ -35,20 +37,20 @@ const show = (selectedCount: number, extra: Extra = {}) =>
 describe('Toolbar align / distribute', () => {
   it('enables 整列 with one selected surface', () => {
     show(1);
-    expect(screen.getByRole('button', { name: '整列' }).hasAttribute('disabled')).toBe(false);
+    expect(screen.getByRole('button', { name: '整列' }).getAttribute('aria-disabled')).toBeNull();
     expect(screen.queryByText('面を選択')).toBeNull();
   });
   it('disables 整列 with none selected and explains why', () => {
     show(0);
-    expect(screen.getByRole('button', { name: '整列', description: '面を選択' }).hasAttribute('disabled')).toBe(true);
+    expect(screen.getByRole('button', { name: '整列', description: '面を選択' }).getAttribute('aria-disabled')).toBe('true');
   });
   it('explains that 等間隔 needs 3 or more surfaces', () => {
     show(2);
-    expect(screen.getByRole('button', { name: '等間隔', description: '3面以上を選択' }).hasAttribute('disabled')).toBe(true);
+    expect(screen.getByRole('button', { name: '等間隔', description: '3面以上を選択' }).getAttribute('aria-disabled')).toBe('true');
   });
   it('enables 等間隔 with three and drops the reason', () => {
     show(3);
-    expect(screen.getByRole('button', { name: '等間隔' }).hasAttribute('disabled')).toBe(false);
+    expect(screen.getByRole('button', { name: '等間隔' }).getAttribute('aria-disabled')).toBeNull();
     expect(screen.queryByText('3面以上を選択')).toBeNull();
   });
 });
@@ -103,7 +105,7 @@ describe('Toolbar immovable selection', () => {
 describe('Toolbar tile', () => {
   it('disables 敷き詰め without a top-level surface and explains why', () => {
     show(1, { tile: { kind: 'blocked', why: 'noSurface' } });
-    expect(screen.getByRole('button', { name: '敷き詰め', description: '面を選択' }).hasAttribute('disabled')).toBe(true);
+    expect(screen.getByRole('button', { name: '敷き詰め', description: '面を選択' }).getAttribute('aria-disabled')).toBe('true');
   });
   it('shares the immovable reason with the other layout buttons', () => {
     const note = 'グループの中の要素は、グループが位置を決めています';
@@ -136,7 +138,7 @@ describe('Toolbar tile a group', () => {
     ['nested', 'グループの中の要素は、グループが位置を決めています'],
   ] as const)('explains a %s selection', (why, reason) => {
     show(1, { tile: { kind: 'blocked', why } });
-    expect(screen.getByRole('button', { name: '敷き詰め', description: reason }).hasAttribute('disabled')).toBe(true);
+    expect(screen.getByRole('button', { name: '敷き詰め', description: reason }).getAttribute('aria-disabled')).toBe('true');
   });
 });
 
@@ -158,7 +160,7 @@ describe('Toolbar group / ungroup', () => {
   });
   it('disables グループ化 with nothing selected', () => {
     show(0, { canGroup: false });
-    expect(screen.getByRole('button', { name: 'グループ化' }).hasAttribute('disabled')).toBe(true);
+    expect(screen.getByRole('button', { name: 'グループ化' }).getAttribute('aria-disabled')).toBe('true');
   });
   it('calls onGroup when グループ化 is pressed', () => {
     const onGroup = vi.fn();
@@ -174,7 +176,7 @@ describe('Toolbar group / ungroup', () => {
   });
   it('disables グループ解除 without a selected group', () => {
     show(1);
-    expect(screen.getByRole('button', { name: 'グループ解除' }).hasAttribute('disabled')).toBe(true);
+    expect(screen.getByRole('button', { name: 'グループ解除' }).getAttribute('aria-disabled')).toBe('true');
   });
 });
 
@@ -229,10 +231,11 @@ describe('Toolbar icon buttons', () => {
     showIn('ja');
     expect(screen.getAllByRole('separator').length).toBe(5);
   });
-  it('appends the disabled reason to the tooltip and describes the button with it', () => {
+  it('appends the disabled reason to the tooltip and describes the button with it', async () => {
     show(2);
-    const h = screen.getByRole('button', { name: '等間隔', description: '3面以上を選択' });
-    expect(h.parentElement?.getAttribute('title')).toBe('等間隔 (3面以上を選択)');
+    screen.getByRole('button', { name: '等間隔', description: '3面以上を選択' }).focus();
+    await userEvent.keyboard('{Shift>}{Tab}{/Shift}{Tab}');
+    expect(screen.getByRole('tooltip').textContent).toBe('等間隔 (3面以上を選択)');
   });
   it('names the align and distribute triggers without visible text', () => {
     show(0);
@@ -266,6 +269,11 @@ const showView = (overlayEnabled: boolean, onToggleOverlay = vi.fn(), dispatch =
   );
 
 describe('Toolbar view row', () => {
+  it('shows the grid name as a tooltip on keyboard focus', async () => {
+    showView(false);
+    screen.getByRole('spinbutton', { name: 'グリッド' }).focus();
+    expect((await screen.findByRole('tooltip')).textContent).toBe('グリッド');
+  });
   it('toggles the overlay from an icon-only pressed button', async () => {
     const onToggle = vi.fn();
     showView(false, onToggle);
@@ -283,9 +291,41 @@ describe('Toolbar view row', () => {
     const dispatch = vi.fn();
     showView(false, vi.fn(), dispatch);
     const grid = screen.getByRole('spinbutton', { name: 'グリッド' });
-    expect(grid.closest('label')?.querySelector('svg[data-icon="grid"]')).not.toBeNull();
+    expect(glyphOf(document.querySelector(`label[for="${grid.id}"]`))).toBe(glyph(GridIcon));
     await userEvent.clear(grid);
     await userEvent.type(grid, '20{Enter}');
     expect(dispatch).toHaveBeenCalledWith({ type: 'setGrid', size: 20 });
+  });
+});
+
+describe('Toolbar while the overlay cannot be sent', () => {
+  const showBlocked = (reason: string | undefined, onToggleOverlay = vi.fn()) =>
+    render(
+      <Toolbar
+        dispatch={vi.fn()}
+        canUndo={false}
+        canRedo={false}
+        selectedCount={0}
+        immovableReason={null}
+        tile={surfaces(0)}
+        canvas={{ width: 1920, height: 1080 }}
+        canGroup={false}
+        canUngroup={false}
+        onGroup={vi.fn()}
+        gridSize={10}
+        overlayEnabled
+        onToggleOverlay={onToggleOverlay}
+        overlayUnavailable={{ reason }}
+      />,
+    );
+
+  it('keeps the state, tells the reason and ignores presses', async () => {
+    const onToggle = vi.fn();
+    showBlocked('確認中', onToggle);
+    const overlay = screen.getByRole('button', { name: 'オーバーレイ', description: '確認中' });
+    expect(overlay.getAttribute('aria-disabled')).toBe('true');
+    expect(overlay.getAttribute('aria-pressed')).toBe('true');
+    await userEvent.click(overlay);
+    expect(onToggle).not.toHaveBeenCalled();
   });
 });

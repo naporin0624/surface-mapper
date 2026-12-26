@@ -2,7 +2,8 @@
 import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { AlignCenterHIcon, AlignLeftIcon, AlignTopIcon } from '../icons';
+import { AlignCenterHIcon, AlignLeftIcon, AlignTopIcon, ChevronDownIcon } from '@naporin0624/ui/icons';
+import { glyph } from '../../test/glyph';
 import { ToolPopover, type ToolItem } from '.';
 
 afterEach(cleanup);
@@ -28,12 +29,11 @@ describe('ToolPopover trigger', () => {
     const trigger = screen.getByRole('button', { name: '整列' });
     expect(trigger.textContent).toBe('');
     expect(trigger.getAttribute('aria-expanded')).toBe('false');
-    expect(trigger.querySelector('[data-icon="align-left"]')).not.toBeNull();
-    expect(trigger.querySelector('[data-icon="caret-down"]')).not.toBeNull();
+    expect([...trigger.querySelectorAll('svg')].map((svg) => svg.innerHTML)).toEqual([glyph(AlignLeftIcon), glyph(ChevronDownIcon)]);
   });
   it('is disabled with its reason when unavailable', () => {
     render(<ToolPopover label="整列" icon={<AlignLeftIcon />} rows={rowsOf()} unavailable={{ reason: '面を選択' }} />);
-    expect(screen.getByRole('button', { name: '整列', description: '面を選択' }).hasAttribute('disabled')).toBe(true);
+    expect(screen.getByRole('button', { name: '整列', description: '面を選択' }).getAttribute('aria-disabled')).toBe('true');
   });
   it('shows its name as a tooltip on keyboard focus', async () => {
     render(<ToolPopover label="整列" icon={<AlignLeftIcon />} rows={rowsOf()} />);
@@ -65,5 +65,6 @@ describe('ToolPopover items', () => {
     await user.keyboard('{Escape}');
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(onLeft).not.toHaveBeenCalled();
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: '整列' })));
   });
 });

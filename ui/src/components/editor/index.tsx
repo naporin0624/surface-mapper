@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 import { useAtomValue, useSetAtom } from 'jotai';
 import { activateMappingAtom, dispatchAtom, groupSelectionAtom, hasLiveEditorAtom, importAtom, mappingViewAtom, overlayEnabledAtom, setOverlayAtom } from '../../atoms/mapping';
-import { clientAtom, inputsAtom, onlineAtom, reloadInputsAtom } from '../../atoms/session';
+import { clientAtom, inputsAtom, onlineAtom, pausedAtom, reloadInputsAtom } from '../../atoms/session';
 import { reportErrorAtom } from '../../atoms/toast';
 import { useT } from '../../i18n/use-t';
 import { movableItems } from '../../editor/items';
@@ -31,6 +31,24 @@ const selectionCounts = ({ mapping, selection }: EditorState) => ({
   selected: selection.surfaceIds.length + selection.groupIds.length,
 });
 
+/** Why the plugin cannot be sent to now. */
+const useSendBlock = (): { reason: string } | undefined => {
+  const t = useT();
+  const online = useAtomValue(onlineAtom);
+  const paused = useAtomValue(pausedAtom);
+  if (!online) return { reason: t.connectIdle };
+  return paused ? { reason: t.reasonCheckingCollection } : undefined;
+};
+
+/** Opening the loaded source is a command, so it must not run in a getter. */
+const useActivate = (source: string | undefined): void => {
+  const activate = useSetAtom(activateMappingAtom);
+  useEffect(() => {
+    // USEEFFECT_JUSTIFICATION: the command follows the source that finished loading.
+    void activate();
+  }, [activate, source]);
+};
+
 const EditorBody = () => {
   const t = useT();
   const view = useAtomValue(mappingViewAtom);
@@ -38,15 +56,11 @@ const EditorBody = () => {
   const overlayEnabled = useAtomValue(overlayEnabledAtom);
   const inputs = useAtomValue(inputsAtom);
   const client = useAtomValue(clientAtom);
-  const activate = useSetAtom(activateMappingAtom);
   const { dispatch, group, setOverlay, applyImport, reloadInputs, reportError } = useEditorCommands();
   const source = view?.source;
+  const sendBlock = useSendBlock();
   useHistoryKeys(dispatch);
-
-  useEffect(() => {
-    // USEEFFECT_JUSTIFICATION: opening the loaded source is a command, so it must not run in a getter.
-    void activate();
-  }, [activate, source]);
+  useActivate(source);
 
   if (view === null) return null;
   const { editor } = view;
@@ -67,7 +81,8 @@ const EditorBody = () => {
         gridSize={editor.mapping.grid.size}
         overlayEnabled={overlayEnabled}
         onToggleOverlay={() => setOverlay(!overlayEnabled)}
-        fileActions={<ImportExport mapping={editor.mapping} online={online} onApply={applyImport} onError={reportError} />}
+        overlayUnavailable={sendBlock}
+        fileActions={<ImportExport mapping={editor.mapping} importUnavailable={sendBlock} onApply={applyImport} onError={reportError} />}
       >
         <UnderlayControls />
       </Toolbar>

@@ -4,10 +4,7 @@ import type { UiAction } from '../../editor/reducer';
 import type { TileTarget } from '../../editor/tile-group';
 import { useT } from '../../i18n/use-t';
 import type { Messages } from '../../i18n/messages';
-import { NumField } from '../field';
-import { TilePopover, type TileSubject } from '../tile-popover';
-import { IconButton, IconToggleButton, type Unavailable } from '../icon-button';
-import { ToolPopover, type ToolItem } from '../tool-popover';
+import { IconButton, type IconButtonProps } from '@naporin0624/ui/icon-button';
 import {
   AlignBottomIcon,
   AlignCenterHIcon,
@@ -23,9 +20,13 @@ import {
   RedoIcon,
   UndoIcon,
   UngroupIcon,
-} from '../icons';
+} from '@naporin0624/ui/icons';
+import { NumberField } from '@naporin0624/ui/number-field';
+import { OverlayToggle } from '../overlay-toggle';
+import { TilePopover, type TileSubject } from '../tile-popover';
+import { ToolPopover, type ToolItem } from '../tool-popover';
 import { barCls, rowCls } from '../styles.css';
-import { groupCls, separatorCls, toolbarCls } from './styles.css';
+import { gridFieldCls, groupCls, separatorCls, toolbarCls } from './styles.css';
 
 type ActionRows = readonly (readonly ToolItem[])[];
 
@@ -43,6 +44,8 @@ const distributeRowsOf = (t: Messages, dispatch: Dispatch<UiAction>): ActionRows
 };
 
 const Separator = () => <span role="separator" aria-orientation="vertical" className={separatorCls} />;
+
+type Unavailable = NonNullable<IconButtonProps['unavailable']>;
 
 const unavailableWhen = (blocked: boolean, reason?: string): Unavailable | undefined => (blocked ? { reason } : undefined);
 
@@ -64,8 +67,12 @@ const HistoryGroup = ({ dispatch, canUndo, canRedo }: HistoryProps) => {
   const t = useT();
   return (
     <div className={groupCls}>
-      <IconButton label={t.toolbarUndo} icon={<UndoIcon />} unavailable={unavailableWhen(!canUndo)} onClick={() => dispatch({ type: 'undo' })} />
-      <IconButton label={t.toolbarRedo} icon={<RedoIcon />} unavailable={unavailableWhen(!canRedo)} onClick={() => dispatch({ type: 'redo' })} />
+      <IconButton aria-label={t.toolbarUndo} tooltip={t.toolbarUndo} unavailable={unavailableWhen(!canUndo)} onPress={() => dispatch({ type: 'undo' })}>
+        <UndoIcon />
+      </IconButton>
+      <IconButton aria-label={t.toolbarRedo} tooltip={t.toolbarRedo} unavailable={unavailableWhen(!canRedo)} onPress={() => dispatch({ type: 'redo' })}>
+        <RedoIcon />
+      </IconButton>
     </div>
   );
 };
@@ -106,14 +113,18 @@ const TileGroup = ({ dispatch, target, canvas, immovableReason }: TileProps) => 
   return <TilePopover subject={tileSubject(dispatch, target)} canvas={canvas} unavailable={unavailable} />;
 };
 
-type ViewRowProps = { dispatch: Dispatch<UiAction>; gridSize: number; overlayEnabled: boolean; onToggleOverlay: () => void; children?: ReactNode };
+type ViewRowProps = { dispatch: Dispatch<UiAction>; gridSize: number; overlayEnabled: boolean; onToggleOverlay: () => void; overlayUnavailable?: Unavailable; children?: ReactNode };
 
-const ViewRow = ({ dispatch, gridSize, overlayEnabled, onToggleOverlay, children }: ViewRowProps) => {
+const ViewRow = ({ dispatch, gridSize, overlayEnabled, onToggleOverlay, overlayUnavailable, children }: ViewRowProps) => {
   const t = useT();
   return (
     <div className={rowCls}>
-      <NumField label={t.toolbarGrid} icon={<GridIcon />} value={gridSize} onCommit={(size) => dispatch({ type: 'setGrid', size })} />
-      <IconToggleButton label={t.toolbarOverlay} icon={<OverlayIcon />} isSelected={overlayEnabled} onChange={onToggleOverlay} />
+      <div className={gridFieldCls}>
+        <NumberField label={t.toolbarGrid} labelPlacement="side" labelIcon={<GridIcon />} value={gridSize} onCommit={(size) => dispatch({ type: 'setGrid', size })} />
+      </div>
+      <OverlayToggle label={t.toolbarOverlay} isSelected={overlayEnabled} onPress={onToggleOverlay} unavailable={overlayUnavailable}>
+        <OverlayIcon />
+      </OverlayToggle>
       {children !== undefined && (
         <>
           <Separator />
@@ -130,13 +141,17 @@ const GroupingGroup = ({ dispatch, canGroup, canUngroup, onGroup }: GroupingProp
   const t = useT();
   return (
     <div className={groupCls}>
-      <IconButton label={t.groupAction} icon={<GroupIcon />} unavailable={unavailableWhen(!canGroup, t.reasonSelectItem)} onClick={onGroup} />
+      <IconButton aria-label={t.groupAction} tooltip={t.groupAction} unavailable={unavailableWhen(!canGroup, t.reasonSelectItem)} onPress={onGroup}>
+        <GroupIcon />
+      </IconButton>
       <IconButton
-        label={t.ungroupAction}
-        icon={<UngroupIcon />}
+        aria-label={t.ungroupAction}
+        tooltip={t.ungroupAction}
         unavailable={unavailableWhen(!canUngroup, canGroup ? t.reasonSelectGroup : t.reasonSelectItem)}
-        onClick={() => dispatch({ type: 'ungroup' })}
-      />
+        onPress={() => dispatch({ type: 'ungroup' })}
+      >
+        <UngroupIcon />
+      </IconButton>
     </div>
   );
 };
@@ -157,6 +172,8 @@ type Props = {
   gridSize: number;
   overlayEnabled: boolean;
   onToggleOverlay: () => void;
+  /** Set while the plugin cannot be told to show or hide the overlay. */
+  overlayUnavailable?: Unavailable;
   /** Import / export buttons, mounted as the last cluster of the first row. */
   fileActions?: ReactNode;
   /** Extra controls appended to the second row. */
@@ -177,6 +194,7 @@ export const Toolbar = ({
   gridSize,
   overlayEnabled,
   onToggleOverlay,
+  overlayUnavailable,
   fileActions,
   children,
 }: Props) => {
@@ -200,7 +218,7 @@ export const Toolbar = ({
           </>
         )}
       </div>
-      <ViewRow dispatch={dispatch} gridSize={gridSize} overlayEnabled={overlayEnabled} onToggleOverlay={onToggleOverlay}>
+      <ViewRow dispatch={dispatch} gridSize={gridSize} overlayEnabled={overlayEnabled} onToggleOverlay={onToggleOverlay} overlayUnavailable={overlayUnavailable}>
         {children}
       </ViewRow>
     </div>

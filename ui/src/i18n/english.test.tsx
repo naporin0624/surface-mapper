@@ -91,7 +91,7 @@ describe('English locale', () => {
   it('renders the group inspector in English', () => {
     inspect({ groupIds: ['g-1'] });
     expect(screen.getByText('Direction')).toBeTruthy();
-    expect(screen.getByLabelText('Arrange in a row')).toBeTruthy();
+    expect(screen.getByRole('radio', { name: 'Arrange in a row' })).toBeTruthy();
   });
 });
 

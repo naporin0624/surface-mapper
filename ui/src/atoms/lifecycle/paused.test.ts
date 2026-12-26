@@ -4,7 +4,7 @@ import { fakeObs, mapping, withCollections, type Collections, type FakeObs } fro
 import { buildStore, memoryStorage, settle } from '../../test/store-harness';
 import { activateMappingAtom, dispatchAtom, importAtom, mappingViewAtom, retryLoadAtom, setOverlayAtom } from '../mapping';
 import { connectAtom, reloadSourcesAtom, selectedSourceAtom, selectSourceAtom } from '../session';
-import { toastAtom } from '../toast';
+import { recordNotices } from '../../test/notices';
 import { lifecycleAtom } from '.';
 
 const noop = (): void => undefined;
@@ -17,11 +17,7 @@ const start = async (collections: Collections, { stored = {}, prepare }: Start =
   prepare?.(obs);
   const storage = memoryStorage(stored);
   const built = buildStore(obs, storage);
-  const toasts: string[] = [];
-  built.store.sub(toastAtom, () => {
-    const toast = built.store.get(toastAtom);
-    if (toast !== null) toasts.push(toast.text);
-  });
+  const toasts = recordNotices(built.store);
   built.store.sub(selectedSourceAtom, noop);
   built.store.sub(mappingViewAtom, noop);
   built.store.sub(lifecycleAtom, noop);
@@ -76,7 +72,7 @@ describe('while paused', () => {
       made.world.moveTo('B');
       expect(await made.store.set(importAtom, mapping(70))).toBe(false);
       expect(made.obs.setMapping).not.toHaveBeenCalled();
-      expect(made.toasts).toEqual([made.t().errorImportPaused]);
+      expect(made.toasts()).toEqual([made.t().errorImportPaused]);
     });
 
     it('is refused right after a reconnect', async () => {
@@ -84,7 +80,7 @@ describe('while paused', () => {
       const list = await reconnectWithoutList(made, ['Map']);
       expect(await made.store.set(importAtom, mapping(70))).toBe(false);
       expect(made.obs.setMapping).not.toHaveBeenCalled();
-      expect(made.toasts).toEqual([made.t().errorImportPaused]);
+      expect(made.toasts()).toEqual([made.t().errorImportPaused]);
       await list.release();
     });
 
@@ -176,7 +172,7 @@ describe('while paused', () => {
       await dropEditReconnect(made, 'B');
       expect(written(made)).toEqual([]);
       expect(openGrid(made)).toBe(40);
-      expect(made.toasts).toEqual([made.t().errorEditsDiscarded]);
+      expect(made.toasts()).toEqual([made.t().errorEditsDiscarded]);
     });
 
     it('drops the held edit when the side after the disconnect has no name', async () => {
@@ -184,7 +180,7 @@ describe('while paused', () => {
       unnamedOnce(made.obs);
       await dropEditReconnect(made, 'B');
       expect(written(made)).toEqual([]);
-      expect(made.toasts).toEqual([made.t().errorEditsDiscarded]);
+      expect(made.toasts()).toEqual([made.t().errorEditsDiscarded]);
     });
 
     it('asks for the name once more before counting a reconnect as a switch', async () => {
@@ -192,7 +188,7 @@ describe('while paused', () => {
       made.obs.getSceneCollection.mockResolvedValueOnce(null);
       await dropEditReconnect(made, 'A');
       expect(written(made)).toEqual([20]);
-      expect(made.toasts).toEqual([]);
+      expect(made.toasts()).toEqual([]);
     });
 
     it('adopts a name quietly without an interruption', async () => {
@@ -200,7 +196,7 @@ describe('while paused', () => {
       made.obs.changeInventory();
       await settle();
       expect(made.instances.sync.getState().source).toBe('Map');
-      expect(made.toasts).toEqual([]);
+      expect(made.toasts()).toEqual([]);
     });
   });
 
@@ -212,7 +208,7 @@ describe('while paused', () => {
       made.store.set(connectAtom, { url: 'ws://other:4455', password: '' });
       await settle();
       expect(written(made)).toEqual([]);
-      expect(made.toasts).toEqual([made.t().errorEditsDiscarded]);
+      expect(made.toasts()).toEqual([made.t().errorEditsDiscarded]);
     });
 
     it('keeps the held edit for the same URL with another password', async () => {
@@ -233,7 +229,7 @@ describe('while paused', () => {
       await settle(500);
       expect(written(made)).toEqual([]);
       expect(openGrid(made)).toBe(40);
-      expect(made.toasts).toEqual([made.t().errorEditsDiscarded]);
+      expect(made.toasts()).toEqual([made.t().errorEditsDiscarded]);
     });
 
     it('drops the held edit on A to B to A before B is listed', async () => {
@@ -248,7 +244,7 @@ describe('while paused', () => {
       await settle();
       expect(written(made)).toEqual([]);
       expect(openGrid(made)).toBe(10);
-      expect(made.toasts).toEqual([made.t().errorEditsDiscarded]);
+      expect(made.toasts()).toEqual([made.t().errorEditsDiscarded]);
     });
   });
 
@@ -284,7 +280,7 @@ describe('while paused', () => {
       await settle();
       reply.resolve({ ok: false, error: 'source not found: Map' });
       await settle();
-      expect(made.toasts).toEqual([]);
+      expect(made.toasts()).toEqual([]);
     });
 
     it('sends no overlay switch-off while paused', async () => {

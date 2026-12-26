@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import type { Dispatch } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { UiAction } from './reducer';
+import { ImportDialog } from '../components/import-dialog';
 import { useHistoryKeys } from './use-history-keys';
 
 afterEach(cleanup);
@@ -48,25 +49,45 @@ describe('useHistoryKeys', () => {
     expect(dispatch).not.toHaveBeenCalled();
   });
 
-  it('leaves the mapping alone while a modal dialog is open', () => {
-    const dispatch = vi.fn();
-    render(
-      <>
-        <Harness dispatch={dispatch} />
-        <dialog open>
-          <button type="button">cancel</button>
-        </dialog>
-      </>,
-    );
-    fireEvent.keyDown(screen.getByRole('button', { name: 'cancel' }), { key: 'z', metaKey: true });
-    fireEvent.keyDown(document.body, { key: 'z', metaKey: true });
-    expect(dispatch).not.toHaveBeenCalled();
-  });
-
   it('stops listening after unmount', () => {
     const dispatch = vi.fn();
     render(<Harness dispatch={dispatch} />).unmount();
     fireEvent.keyDown(document.body, { key: 'z', metaKey: true });
     expect(dispatch).not.toHaveBeenCalled();
+  });
+});
+
+const historyKeys = [
+  { key: 'z', metaKey: true },
+  { key: 'z', ctrlKey: true },
+  { key: 'z', metaKey: true, shiftKey: true },
+  { key: 'z', ctrlKey: true, shiftKey: true },
+];
+
+const WithImport = ({ dispatch, open }: { dispatch: Dispatch<UiAction>; open: boolean }) => (
+  <>
+    <Harness dispatch={dispatch} />
+    {open && <ImportDialog json={{ width: 1280, height: 720 }} current={{ width: 1920, height: 1080 }} onScale={vi.fn()} onOverwrite={vi.fn()} onCancel={vi.fn()} />}
+  </>
+);
+
+describe('useHistoryKeys with the import dialog', () => {
+  it('leaves the mapping alone while it is open, with the focus inside or on body', () => {
+    const dispatch = vi.fn();
+    render(<WithImport dispatch={dispatch} open />);
+    const inside = screen.getByRole('button', { name: 'キャンセル' });
+    [...historyKeys, { key: 'y', ctrlKey: true }].forEach((init) => {
+      fireEvent.keyDown(inside, init);
+      fireEvent.keyDown(document.body, init);
+    });
+    expect(dispatch).not.toHaveBeenCalled();
+  });
+
+  it('works again once it is closed', () => {
+    const dispatch = vi.fn();
+    const { rerender } = render(<WithImport dispatch={dispatch} open />);
+    rerender(<WithImport dispatch={dispatch} open={false} />);
+    historyKeys.forEach((init) => fireEvent.keyDown(document.body, init));
+    expect(dispatch.mock.calls.map(([a]) => (a as UiAction).type)).toEqual(['undo', 'undo', 'redo', 'redo']);
   });
 });

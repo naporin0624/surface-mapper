@@ -5,7 +5,7 @@ import { StrictMode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { lifecycleAtom } from '../../atoms/lifecycle';
 import { selectSourceAtom } from '../../atoms/session';
-import { toastAtom } from '../../atoms/toast';
+import { shownNotices } from '../../test/notices';
 import { underlayDepsAtom } from '../../atoms/underlay';
 import { fakeObs, mapping } from '../../test/fake-obs';
 import { buildStore } from '../../test/store-harness';
@@ -152,7 +152,7 @@ describe('underlay controls per source and on failure', () => {
     const { store } = await renderEditor(broken);
     await choose();
     expect(underlayImage()).not.toBeNull();
-    expect(store.get(toastAtom)?.text).toMatch(/下地画像を保存できませんでした/);
+    expect(shownNotices(store)[0]).toMatch(/下地画像を保存できませんでした/);
   });
 });
 

@@ -1,12 +1,14 @@
 import { useEffect, useId, useRef, type ChangeEvent } from 'react';
 import { useAtomValue, useSetAtom } from 'jotai';
-import { Button, Label, Slider, SliderOutput, SliderThumb, SliderTrack, ToggleButton } from 'react-aria-components';
+import { Button } from '@naporin0624/ui/button';
+import { IconButton } from '@naporin0624/ui/icon-button';
+import { EyeIcon, ImageIcon, TrashIcon } from '@naporin0624/ui/icons';
+import { RangeField } from '@naporin0624/ui/range-field';
+import { ToggleIconButton } from '@naporin0624/ui/toggle-icon-button';
 import { useT } from '../../i18n/use-t';
 import { selectedSourceAtom } from '../../atoms/session';
 import { chooseUnderlayAtom, currentUnderlayAtom, loadUnderlayAtom, commitUnderlayOpacityAtom, removeUnderlayAtom, setUnderlayOpacityAtom, toggleUnderlayAtom } from '../../atoms/underlay';
-import { buttonCls, buttonSolidCls } from '../styles.css';
-import { groupCls, tagCls } from '../toolbar/styles.css';
-import { hiddenInputCls, outputCls, sliderCls, thumbCls, trackCls } from './styles.css';
+import { groupCls, hiddenInputCls, opacityCls, tagCls } from './styles.css';
 
 export type UnderlayView = { visible: boolean; opacity: number };
 
@@ -20,31 +22,21 @@ type ViewProps = {
   onRemove: () => void;
 };
 
-const OpacitySlider = ({ opacity, onChange, onChangeEnd }: { opacity: number; onChange: (v: number) => void; onChangeEnd: (v: number) => void }) => {
-  const t = useT();
-  return (
-    <Slider className={sliderCls} value={opacity} minValue={0} maxValue={1} step={0.01} formatOptions={{ style: 'percent' }} onChange={onChange} onChangeEnd={onChangeEnd}>
-      <Label>{t.underlayOpacity}</Label>
-      <SliderTrack className={trackCls}>
-        <SliderThumb className={thumbCls} />
-      </SliderTrack>
-      <SliderOutput className={outputCls} />
-    </Slider>
-  );
-};
+const percent = (value: number): string => `${String(Math.round(value * 100))}%`;
 
 const ImageControls = ({ underlay, onToggle, onOpacity, onOpacityEnd, onRemove }: Omit<ViewProps, 'underlay' | 'onFile'> & { underlay: UnderlayView }) => {
   const t = useT();
   return (
     <>
-      <ToggleButton className={underlay.visible ? buttonSolidCls : buttonCls} aria-label={t.underlayShowLabel} isSelected={underlay.visible} onChange={onToggle}>
-        {t.underlayShown}
-        {underlay.visible ? <span aria-hidden="true"> ✓</span> : null}
-      </ToggleButton>
-      <OpacitySlider opacity={underlay.opacity} onChange={onOpacity} onChangeEnd={onOpacityEnd} />
-      <Button className={buttonCls} aria-label={t.underlayRemove} onPress={onRemove}>
-        ×
-      </Button>
+      <ToggleIconButton aria-label={t.underlayShowLabel} tooltip={t.underlayShowLabel} isSelected={underlay.visible} onPress={onToggle}>
+        <EyeIcon />
+      </ToggleIconButton>
+      <div className={opacityCls}>
+        <RangeField label={t.underlayOpacity} labelPlacement="side" value={underlay.opacity} min={0} max={1} step={0.01} formatValue={percent} onChange={onOpacity} onChangeEnd={onOpacityEnd} />
+      </div>
+      <IconButton aria-label={t.underlayRemove} tooltip={t.underlayRemove} onPress={onRemove}>
+        <TrashIcon />
+      </IconButton>
     </>
   );
 };
@@ -65,7 +57,8 @@ export const UnderlayControlsView = ({ underlay, onFile, ...handlers }: ViewProp
       <span id={labelId} className={tagCls}>
         {t.underlayTag}
       </span>
-      <Button className={buttonCls} aria-haspopup="dialog" onPress={() => inputRef.current?.click()}>
+      <Button aria-haspopup="dialog" onPress={() => inputRef.current?.click()}>
+        <ImageIcon />
         {t.underlayPick}
       </Button>
       <input ref={inputRef} className={hiddenInputCls} type="file" accept="image/*" aria-label={t.underlayFileLabel} onChange={onChange} />

@@ -1,13 +1,18 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createStore, Provider } from 'jotai';
+import { useReducer } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { collapsedGroupsAtom } from '../../atoms/layers';
-import { emptySelection } from '../../editor/state';
+import { reducer, type UiAction } from '../../editor/reducer';
+import { emptySelection, initialEditorState, type EditorState } from '../../editor/state';
 import { gn, groupOf, mapOf, sn, surf } from '../../geometry/fixtures';
 import type { Mapping } from '../../model/mapping';
+import { LocaleProvider } from '../../i18n/locale-provider';
 import { LayerTree } from '.';
+import { EyeIcon, EyeOffIcon } from '@naporin0624/ui/icons';
+import { glyph, glyphOf } from '../../test/glyph';
 
 afterEach(cleanup);
 
@@ -152,17 +157,177 @@ describe('LayerTree visibility icon', () => {
     mount();
     const toggle = screen.getByRole('button', { name: 'a を非表示にする' });
     expect(toggle.getAttribute('aria-pressed')).toBe('true');
-    expect(toggle.querySelector('svg')?.getAttribute('data-icon')).toBe('eye');
+    expect(glyphOf(toggle)).toBe(glyph(EyeIcon));
   });
 
   it('draws the slashed eye for a hidden group', () => {
     mount();
-    expect(screen.getByRole('button', { name: 'Stage を表示する' }).querySelector('svg')?.getAttribute('data-icon')).toBe('eye-off');
+    expect(glyphOf(screen.getByRole('button', { name: 'Stage を表示する' }))).toBe(glyph(EyeOffIcon));
   });
 
   it('toggling a surface dispatches patchSurface', async () => {
     const { dispatch } = mount();
     await userEvent.click(screen.getByRole('button', { name: 'b を非表示にする' }));
     expect(dispatch).toHaveBeenCalledWith({ type: 'patchSurface', surfaceId: 'b', patch: { visible: false } });
+  });
+});
+
+/** The two actions of the tree that change what it shows here. */
+const treeReducer = (s: EditorState, a: UiAction): EditorState => (a.type === 'select' || a.type === 'moveNodes' ? reducer(s, a) : s);
+
+const Stateful = ({ initial }: { initial: Mapping }) => {
+  const [state, dispatch] = useReducer(treeReducer, initial, initialEditorState);
+  return <LayerTree mapping={state.mapping} selection={state.selection} dispatch={dispatch} />;
+};
+
+const flat = (): Mapping => mapOf(surf('a', 0, 0), surf('b', 0, 0), surf('c', 0, 0), surf('d', 0, 0));
+
+const mountStateful = (m: Mapping = flat()) => {
+  const user = userEvent.setup();
+  render(
+    <Provider store={createStore()}>
+      <LocaleProvider>
+        <Stateful initial={m} />
+      </LocaleProvider>
+    </Provider>,
+  );
+  return user;
+};
+
+const selectedNames = (): string[] =>
+  screen
+    .getAllByRole('row')
+    .filter((r) => r.getAttribute('aria-selected') === 'true')
+    .map(
+      (r) =>
+        r.getAttribute('aria-label') ??
+        within(r)
+          .getByRole('button', { name: /を並べ替える$/ })
+          .getAttribute('aria-label')
+          ?.replace(' を並べ替える', '') ??
+        '',
+    );
+
+const rowNames = (): string[] => screen.getAllByRole('button', { name: /を並べ替える$/ }).map((b) => (b.getAttribute('aria-label') ?? '').replace(' を並べ替える', ''));
+
+describe('LayerTree styling hooks', () => {
+  // styles.css.ts reaches the library's rows and chevron by these
+  it('finds every row and the group chevron by the selectors it styles', () => {
+    mount();
+    expect(document.querySelectorAll('[role=row][data-dimmed]')).toHaveLength(3);
+    expect(document.querySelectorAll('[slot=chevron]')).toHaveLength(1);
+  });
+});
+
+describe('LayerTree selection', () => {
+  it('extends and then shrinks a Shift range from the same start', async () => {
+    const user = mountStateful();
+    await user.click(screen.getByText('b'));
+    await user.keyboard('{Shift>}');
+    await user.click(screen.getByText('d'));
+    expect(selectedNames()).toEqual(['b', 'c', 'd']);
+    await user.click(screen.getByText('c'));
+    expect(selectedNames()).toEqual(['b', 'c']);
+    await user.click(screen.getByText('a'));
+    expect(selectedNames()).toEqual(['a', 'b']);
+    await user.keyboard('{/Shift}');
+  });
+
+  it('extends and shrinks a range with Shift and the arrow keys', async () => {
+    const user = mountStateful();
+    await user.click(screen.getByText('b'));
+    await user.keyboard('{Shift>}{ArrowDown}{ArrowDown}{/Shift}');
+    expect(selectedNames()).toEqual(['b', 'c', 'd']);
+    await user.keyboard('{Shift>}{ArrowUp}{/Shift}');
+    expect(selectedNames()).toEqual(['b', 'c']);
+  });
+
+  it('adds and removes single rows with Ctrl click, and replaces with a plain click', async () => {
+    const user = mountStateful();
+    await user.click(screen.getByText('a'));
+    await user.keyboard('{Control>}');
+    await user.click(screen.getByText('c'));
+    expect(selectedNames()).toEqual(['a', 'c']);
+    await user.click(screen.getByText('a'));
+    expect(selectedNames()).toEqual(['c']);
+    await user.keyboard('{/Control}');
+    await user.click(screen.getByText('d'));
+    expect(selectedNames()).toEqual(['d']);
+  });
+
+  it('selects everything with Ctrl+A and clears with Escape', async () => {
+    const user = mountStateful();
+    await user.click(screen.getByText('a'));
+    await user.keyboard('{Control>}a{/Control}');
+    expect(selectedNames()).toEqual(['a', 'b', 'c', 'd']);
+    await user.keyboard('{Escape}');
+    expect(selectedNames()).toEqual([]);
+  });
+});
+
+const focused = (): string => document.activeElement?.getAttribute('aria-label') ?? document.activeElement?.textContent ?? '';
+
+type User = ReturnType<typeof userEvent.setup>;
+type Arrow = 'ArrowUp' | 'ArrowDown';
+
+/** Starts a keyboard drag of the row `steps` below the first one. */
+const lift = async (user: User, steps: number) => {
+  await user.tab();
+  await user.keyboard(`${'{ArrowDown}'.repeat(steps)}{ArrowRight}{Enter}`);
+  await waitFor(() => expect(focused()).toMatch(/挿入|ドロップ/));
+};
+
+/** The drop targets passed while arrowing, ending early at `until`. */
+const walk = async (user: User, key: Arrow, steps: number, until?: string): Promise<readonly string[]> => {
+  const here = focused();
+  if (steps === 0 || here === until) return [here];
+  await user.keyboard(`{${key}}`);
+  return [here, ...(await walk(user, key, steps - 1, until))];
+};
+
+const goTo = async (user: User, key: Arrow, target: string) => {
+  await walk(user, key, 8, target);
+  expect(focused()).toBe(target);
+  await user.keyboard('{Enter}');
+  await waitFor(() => expect(focused()).not.toBe(target));
+};
+
+describe('LayerTree keyboard drag', () => {
+  it('moves a row before another from its handle, with drop targets named in Japanese', async () => {
+    const user = mountStateful();
+    await lift(user, 2);
+    await goTo(user, 'ArrowUp', 'a の前に挿入');
+    expect(rowNames()).toEqual(['c', 'a', 'b', 'd']);
+  });
+
+  it('moves a row after the last one', async () => {
+    const user = mountStateful();
+    await lift(user, 1);
+    await goTo(user, 'ArrowDown', 'd の後に挿入');
+    expect(rowNames()).toEqual(['a', 'c', 'd', 'b']);
+  });
+
+  it('moves every selected row together', async () => {
+    const user = mountStateful();
+    await user.click(screen.getByText('b'));
+    await user.keyboard('{Control>}');
+    await user.click(screen.getByText('c'));
+    await user.keyboard('{/Control}');
+    expect(selectedNames()).toEqual(['b', 'c']);
+    screen.getByRole('button', { name: 'c を並べ替える' }).closest<HTMLElement>('[role="row"]')?.focus();
+    await user.keyboard('{ArrowRight}{Enter}');
+    await waitFor(() => expect(focused()).toMatch(/挿入|ドロップ/));
+    await goTo(user, 'ArrowUp', 'a の前に挿入');
+    expect(rowNames()).toEqual(['b', 'c', 'a', 'd']);
+  });
+
+  it('moves a row into a group, and offers no drop on a surface', async () => {
+    const user = mountStateful({ ...mapOf(surf('a', 0, 0), surf('b', 0, 0)), groups: [groupOf('g-1', { name: 'Stage' })], layers: [gn('g-1'), sn('a'), sn('b')] });
+    await lift(user, 2);
+    const offered = await walk(user, 'ArrowDown', 10);
+    expect(offered).toContain('Stage にドロップ');
+    expect(offered).not.toContain('a にドロップ');
+    await goTo(user, 'ArrowDown', 'Stage にドロップ');
+    expect(screen.getByRole('button', { name: 'b を並べ替える' }).closest('[role="row"]')?.getAttribute('aria-level')).toBe('2');
   });
 });

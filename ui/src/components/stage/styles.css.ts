@@ -4,9 +4,9 @@ import { focusRing } from '../styles.css';
 export const outerCls = css({ ...focusRing });
 export const frameCls = css({
   position: 'relative',
-  width: '100%',
+  width: 'full',
   bg: 'bg.pasteboard',
-  borderWidth: 'default',
+  borderWidth: '1px',
   borderStyle: 'solid',
   borderColor: 'border.default',
   overflow: 'hidden',
@@ -16,9 +16,9 @@ export const frameCls = css({
 export const canvasCls = css({
   position: 'absolute',
   bg: 'bg.canvas',
-  outlineWidth: 'default',
+  outlineWidth: '1px',
   outlineStyle: 'solid',
   outlineColor: 'border.default',
   overflow: 'hidden',
 });
-export const layerCls = css({ position: 'absolute', inset: 0, width: '100%', height: '100%' });
+export const layerCls = css({ position: 'absolute', inset: '0', width: 'full', height: 'full' });

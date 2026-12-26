@@ -1,4 +1,9 @@
+import { fitCls } from '../styles.css';
 import { useId, type Dispatch } from 'react';
+import { Button } from '@naporin0624/ui/button';
+import { ButtonGroup, type ButtonGroupOption } from '@naporin0624/ui/button-group';
+import { FieldRow } from '@naporin0624/ui/field-row';
+import { NumberField } from '@naporin0624/ui/number-field';
 import { initialMask, maskKind, moveVertex, type MaskKind } from '../../editor/mask-edit';
 import type { UiAction } from '../../editor/reducer';
 import type { ShapeEdit } from '../../editor/state';
@@ -7,15 +12,12 @@ import { boundsOf } from '../../geometry/rect';
 import type { Messages } from '../../i18n/messages';
 import { useT } from '../../i18n/use-t';
 import type { EllipseMask, PolygonMask, Surface } from '../../model/mapping';
-import { buttonCls } from '../styles.css';
-import { NumField } from '../field';
 import { headingCls, gridCls } from '../inspector/styles.css';
-import { Segmented, type Option } from '../segmented';
 import { maskCls } from './styles.css';
 
 type FieldProps = { surface: Surface; dispatch: Dispatch<UiAction> };
 
-const kindsOf = (t: Messages): readonly Option<MaskKind>[] => [
+const kindsOf = (t: Messages): readonly ButtonGroupOption<MaskKind>[] => [
   { value: 'none', label: t.maskNone },
   { value: 'ellipse', label: t.maskEllipse },
   { value: 'polygon', label: t.maskPolygon },
@@ -32,10 +34,10 @@ const EllipseFields = ({ surface, mask, dispatch }: FieldProps & { mask: Ellipse
   };
   return (
     <div role="group" aria-label={t.maskEllipse} className={gridCls}>
-      <NumField label="X" value={px.x} onCommit={(x) => set({ x: x / bounds.width })} />
-      <NumField label="Y" value={px.y} onCommit={(y) => set({ y: y / bounds.height })} />
-      <NumField label="W" value={px.width} onCommit={(width) => set({ width: width / bounds.width })} />
-      <NumField label="H" value={px.height} onCommit={(height) => set({ height: height / bounds.height })} />
+      <NumberField labelPlacement="side" label="X" value={px.x} onCommit={(x) => set({ x: x / bounds.width })} />
+      <NumberField labelPlacement="side" label="Y" value={px.y} onCommit={(y) => set({ y: y / bounds.height })} />
+      <NumberField labelPlacement="side" label="W" value={px.width} onCommit={(width) => set({ width: width / bounds.width })} />
+      <NumberField labelPlacement="side" label="H" value={px.height} onCommit={(height) => set({ height: height / bounds.height })} />
     </div>
   );
 };
@@ -54,8 +56,8 @@ const VertexFields = ({ surface, mask, index, dispatch }: FieldProps & { mask: P
         {t.maskVertexHeading(index + 1)}
       </div>
       <div role="group" aria-labelledby={headingId} className={gridCls}>
-        <NumField label="X" value={point[0]} onCommit={(x) => set([x / bounds.width, unit[1]])} />
-        <NumField label="Y" value={point[1]} onCommit={(y) => set([unit[0], y / bounds.height])} />
+        <NumberField labelPlacement="side" label="X" value={point[0]} onCommit={(x) => set([x / bounds.width, unit[1]])} />
+        <NumberField labelPlacement="side" label="Y" value={point[1]} onCommit={(y) => set([unit[0], y / bounds.height])} />
       </div>
     </>
   );
@@ -65,7 +67,7 @@ const ShapeValues = ({ surface, shapeEdit, dispatch }: FieldProps & { shapeEdit:
   const mask = surface.mask;
   if (mask?.type === 'ellipse') return <EllipseFields surface={surface} mask={mask} dispatch={dispatch} />;
   const vertex = shapeEdit?.surfaceId === surface.id ? shapeEdit.vertex : null;
-  if (mask?.type === 'polygon' && vertex !== null) return <VertexFields surface={surface} mask={mask} index={vertex} dispatch={dispatch} />;
+  if (mask?.type === 'polygon' && vertex !== null) return <VertexFields key={vertex} surface={surface} mask={mask} index={vertex} dispatch={dispatch} />;
   return null;
 };
 
@@ -77,15 +79,23 @@ export const MaskFields = ({ surface, shapeEdit, dispatch }: FieldProps & { shap
   const editing = shapeEdit?.surfaceId === surface.id;
   return (
     <div className={maskCls}>
-      <Segmented legend={t.maskHeading} options={kindsOf(t)} value={maskKind(surface)} onChange={(kind) => dispatch(changeKind(surface, kind))} />
-      <button
-        type="button"
-        className={buttonCls}
-        disabled={surface.mask === undefined}
-        onClick={() => dispatch(editing ? { type: 'exitShapeEdit' } : { type: 'enterShapeEdit', surfaceId: surface.id })}
-      >
+      <FieldRow label={t.maskHeading} labelPlacement="side" labelElement="span">
+        <div className={fitCls}>
+          <ButtonGroup
+            aria-label={t.maskHeading}
+            selectOnFocusMove
+            options={kindsOf(t)}
+            value={maskKind(surface)}
+            onChange={(kind) => {
+              // choosing the current kind again would replace the drawn mask with a new one
+              if (kind !== maskKind(surface)) dispatch(changeKind(surface, kind));
+            }}
+          />
+        </div>
+      </FieldRow>
+      <Button isDisabled={surface.mask === undefined} onPress={() => dispatch(editing ? { type: 'exitShapeEdit' } : { type: 'enterShapeEdit', surfaceId: surface.id })}>
         {editing ? t.maskEditDone : t.maskEdit}
-      </button>
+      </Button>
       <ShapeValues surface={surface} shapeEdit={shapeEdit} dispatch={dispatch} />
     </div>
   );

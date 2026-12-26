@@ -50,11 +50,12 @@ export const fakeObs = (initial: Mapping) => {
     return { ok: true } as VendorResult<{}>;
   });
   const getMapping = vi.fn(async (_name: string) => ({ ok: true, mapping: plugin.mapping, overlayEnabled: false }) as VendorResult<{ mapping: Mapping; overlayEnabled: boolean }>);
+  const setOverlay = vi.fn(async () => ({ ok: true }) as VendorResult<{}>);
   const client: ObsClient = {
     listMappingSources,
     getMapping,
     setMapping,
-    setOverlay: vi.fn(async () => ({ ok: true }) as VendorResult<{}>),
+    setOverlay,
     screenshot: async () => '',
     listInputs,
     onMappingChanged: mappingChanged.listen,
@@ -67,6 +68,7 @@ export const fakeObs = (initial: Mapping) => {
     connection,
     client,
     getMapping,
+    setOverlay,
     plugin,
     setMapping,
     listMappingSources,

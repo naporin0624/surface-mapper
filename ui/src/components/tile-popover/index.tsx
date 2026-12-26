@@ -1,16 +1,18 @@
+import { fitCls } from '../styles.css';
 import { useState, type CSSProperties } from 'react';
-import { Button, Dialog, DialogTrigger, Heading, Popover } from 'react-aria-components';
+import { Button } from '@naporin0624/ui/button';
+import { ButtonGroup, type ButtonGroupOption } from '@naporin0624/ui/button-group';
+import { FieldRow } from '@naporin0624/ui/field-row';
+import { IconButton, type IconButtonProps } from '@naporin0624/ui/icon-button';
+import { TileIcon } from '@naporin0624/ui/icons';
+import { NumberField } from '@naporin0624/ui/number-field';
+import { Popover } from '@naporin0624/ui/popover';
 import type { Bounds } from '../../geometry/rect';
 import { lineGrid, tileCells, type LineTile, type TileGrid } from '../../geometry/tile';
 import type { Messages } from '../../i18n/messages';
 import { useT } from '../../i18n/use-t';
 import type { Direction } from '../../model/mapping';
-import { NumField } from '../field';
-import { IconButton, type Unavailable } from '../icon-button';
-import { TileIcon } from '../icons';
-import { Segmented, type Option } from '../segmented';
-import { buttonSolidCls } from '../styles.css';
-import { actionsCls, cellCls, dialogCls, fieldsCls, filledCellCls, hintCls, noteCls, popoverCls, previewCls, titleCls } from './styles.css';
+import { actionsCls, bodyCls, cellCls, fieldsCls, filledCellCls, hintCls, noteCls, previewCls } from './styles.css';
 
 type Canvas = { width: number; height: number };
 
@@ -46,7 +48,7 @@ const ApplyRow = ({ noRoom, onApply }: ApplyRowProps) => {
     <>
       {noRoom && <p className={noteCls}>{t.tileNoRoom}</p>}
       <div className={actionsCls}>
-        <Button className={buttonSolidCls} isDisabled={noRoom} onPress={onApply}>
+        <Button variant="primary" isDisabled={noRoom} onPress={onApply}>
           {t.tileApply}
         </Button>
       </div>
@@ -64,9 +66,9 @@ const GridForm = ({ count, canvas, onApply }: GridFormProps) => {
   return (
     <>
       <div className={fieldsCls}>
-        <NumField label={t.tileColumns} value={grid.cols} onCommit={(v) => setGrid({ ...grid, cols: wholeCount(v) })} />
-        <NumField label={t.tileRows} value={grid.rows} onCommit={(v) => setGrid({ ...grid, rows: wholeCount(v) })} />
-        <NumField label={t.tileGap} value={grid.gap} onCommit={(v) => setGrid({ ...grid, gap: Math.max(0, v) })} />
+        <NumberField labelPlacement="side" label={t.tileColumns} value={grid.cols} onCommit={(v) => setGrid({ ...grid, cols: wholeCount(v) })} />
+        <NumberField labelPlacement="side" label={t.tileRows} value={grid.rows} onCommit={(v) => setGrid({ ...grid, rows: wholeCount(v) })} />
+        <NumberField labelPlacement="side" label={t.tileGap} value={grid.gap} onCommit={(v) => setGrid({ ...grid, gap: Math.max(0, v) })} />
       </div>
       <Preview cells={cells} count={count} canvas={canvas} label={t.tilePreview(grid.cols, grid.rows)} />
       {overflow > 0 && <p className={noteCls}>{t.tileOverflow(overflow)}</p>}
@@ -75,7 +77,7 @@ const GridForm = ({ count, canvas, onApply }: GridFormProps) => {
   );
 };
 
-const linesOf = (t: Messages): readonly Option<Direction>[] => [
+const linesOf = (t: Messages): readonly ButtonGroupOption<Direction>[] => [
   { value: 'row', label: t.tileLineRow },
   { value: 'column', label: t.tileLineColumn },
 ];
@@ -90,9 +92,13 @@ const LineForm = ({ count, direction, canvas, onApply }: LineFormProps) => {
   const cells = tileCells({ x: 0, y: 0, ...canvas }, grid);
   return (
     <>
-      <Segmented legend={t.tileDirection} options={linesOf(t)} value={line.direction} onChange={(d) => setLine({ ...line, direction: d })} />
+      <FieldRow label={t.tileDirection} labelPlacement="side" labelElement="span">
+        <div className={fitCls}>
+          <ButtonGroup aria-label={t.tileDirection} selectOnFocusMove options={linesOf(t)} value={line.direction} onChange={(d) => setLine({ ...line, direction: d })} />
+        </div>
+      </FieldRow>
       <div className={fieldsCls}>
-        <NumField label={t.tileGap} value={line.gap} onCommit={(v) => setLine({ ...line, gap: Math.max(0, v) })} />
+        <NumberField labelPlacement="side" label={t.tileGap} value={line.gap} onCommit={(v) => setLine({ ...line, gap: Math.max(0, v) })} />
       </div>
       <Preview cells={cells} count={count} canvas={canvas} label={t.tilePreview(grid.cols, grid.rows)} />
       <ApplyRow noRoom={cells.length === 0} onApply={() => onApply(line)} />
@@ -137,26 +143,25 @@ const TileBody = ({ subject, canvas, close }: BodyProps) => {
   }
 };
 
-type Props = { subject: TileSubject; canvas: Canvas; unavailable?: Unavailable };
+type Props = { subject: TileSubject; canvas: Canvas; unavailable?: IconButtonProps['unavailable'] };
 
 /** Toolbar button whose popover splits the canvas into equal cells and fits the selected surfaces or group into them. */
 export const TilePopover = ({ subject, canvas, unavailable }: Props) => {
   const t = useT();
   return (
-    <DialogTrigger>
-      <IconButton label={t.tileAction} icon={<TileIcon />} unavailable={unavailable} />
-      <Popover className={popoverCls} placement="bottom start" offset={6}>
-        <Dialog className={dialogCls}>
-          {({ close }) => (
-            <>
-              <Heading slot="title" className={titleCls}>
-                {t.tileAction}
-              </Heading>
-              <TileBody subject={subject} canvas={canvas} close={close} />
-            </>
-          )}
-        </Dialog>
-      </Popover>
-    </DialogTrigger>
+    <Popover
+      title={t.tileAction}
+      trigger={
+        <IconButton aria-label={t.tileAction} tooltip={t.tileAction} unavailable={unavailable}>
+          <TileIcon />
+        </IconButton>
+      }
+    >
+      {({ close }) => (
+        <div className={bodyCls}>
+          <TileBody subject={subject} canvas={canvas} close={close} />
+        </div>
+      )}
+    </Popover>
   );
 };

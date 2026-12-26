@@ -23,18 +23,23 @@ const polygon: Mask = initialMask('polygon');
 describe('MaskFields', () => {
   it('sends an initial ellipse when 円 is chosen', () => {
     const dispatch = mount(undefined);
-    fireEvent.click(screen.getByLabelText('円'));
+    fireEvent.click(screen.getByRole('radio', { name: '円' }));
     expect(dispatch).toHaveBeenCalledWith({ type: 'setMask', surfaceId: 'a', mask: initialMask('ellipse') });
   });
   it('sends an initial polygon when 多角形 is chosen', () => {
     const dispatch = mount(undefined);
-    fireEvent.click(screen.getByLabelText('多角形'));
+    fireEvent.click(screen.getByRole('radio', { name: '多角形' }));
     expect(dispatch).toHaveBeenCalledWith({ type: 'setMask', surfaceId: 'a', mask: initialMask('polygon') });
   });
   it('clears the mask when なし is chosen', () => {
     const dispatch = mount(ellipse);
-    fireEvent.click(screen.getByLabelText('なし'));
+    fireEvent.click(screen.getByRole('radio', { name: 'なし' }));
     expect(dispatch).toHaveBeenCalledWith({ type: 'setMask', surfaceId: 'a', mask: null });
+  });
+  it('keeps the drawn mask when its kind is clicked again', () => {
+    const dispatch = mount(polygon);
+    fireEvent.click(screen.getByRole('radio', { name: '多角形' }));
+    expect(dispatch).not.toHaveBeenCalled();
   });
   it('converts an ellipse W entered in px back to a unit width', () => {
     const dispatch = mount(ellipse);
@@ -142,5 +147,18 @@ describe('MaskFields edit button', () => {
     const dispatch = mount(ellipse, { surfaceId: 'a', vertex: null });
     fireEvent.click(within(document.body).getByRole('button', { name: '編集を終える' }));
     expect(dispatch).toHaveBeenCalledWith({ type: 'exitShapeEdit' });
+  });
+});
+
+describe('MaskFields vertex picked while typing', () => {
+  it('drops the draft instead of sending it to the other vertex', () => {
+    const dispatch = vi.fn();
+    const at = (vertex: number) => <MaskFields surface={withMask(polygon)} shapeEdit={{ surfaceId: 'a', vertex }} dispatch={dispatch} />;
+    const { rerender } = render(at(0));
+    fireEvent.change(screen.getByLabelText('X'), { target: { value: '123' } });
+    rerender(at(1));
+    fireEvent.blur(screen.getByLabelText('X'));
+    expect(dispatch).not.toHaveBeenCalled();
+    expect(screen.getByLabelText<HTMLInputElement>('X').value).not.toBe('123');
   });
 });

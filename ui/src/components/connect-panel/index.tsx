@@ -3,10 +3,11 @@ import type { Messages } from '../../i18n/messages';
 import { useT } from '../../i18n/use-t';
 import type { ConnState } from '../../obs/connection';
 import type { ConnSettings } from '../../app/obs-session';
-import { IconButton } from '../icon-button';
-import { EyeIcon, EyeOffIcon, PlugIcon, UnplugIcon } from '../icons';
-import { barCls, inputCls, labelCls, rowCls } from '../styles.css';
-import { statusCls } from './styles.css';
+import { IconButton } from '@naporin0624/ui/icon-button';
+import { EyeIcon, EyeOffIcon, PlugIcon, UnplugIcon } from '@naporin0624/ui/icons';
+import { TextField } from '@naporin0624/ui/text-field';
+import { barCls, rowCls } from '../styles.css';
+import { passwordCls, statusCls, urlCls } from './styles.css';
 
 const label = (t: Messages, s: ConnState): string => {
   switch (s.kind) {
@@ -33,6 +34,23 @@ const useRevealUntilOpen = (open: boolean) => {
   return [revealed, () => setRevealed((r) => !r)] as const;
 };
 
+type PasswordProps = { value: string; onChange: (value: string) => void; isDisabled: boolean; isOpen: boolean };
+
+const PasswordField = ({ value, onChange, isDisabled, isOpen }: PasswordProps) => {
+  const t = useT();
+  const id = useId();
+  const [revealed, toggleReveal] = useRevealUntilOpen(isOpen);
+  const revealLabel = revealed ? t.connectHide : t.connectReveal;
+  return (
+    <div className={passwordCls}>
+      <TextField id={id} label={t.connectPassword} labelPlacement="side" type={revealed ? 'text' : 'password'} value={value} onChange={onChange} isDisabled={isDisabled} autoComplete="off" />
+      <IconButton aria-label={revealLabel} tooltip={revealLabel} aria-controls={id} onPress={toggleReveal}>
+        {revealed ? <EyeOffIcon /> : <EyeIcon />}
+      </IconButton>
+    </div>
+  );
+};
+
 type Props = {
   initial: ConnSettings;
   state: ConnState;
@@ -50,9 +68,8 @@ export const ConnectPanel = ({ initial, state, onConnect, onDisconnect }: Props)
     setUrl(initial.url);
     setPassword(initial.password);
   }
-  const passwordId = useId();
-  const [revealed, toggleReveal] = useRevealUntilOpen(state.kind === 'open');
   const active = state.kind === 'open' || state.kind === 'connecting' || state.kind === 'waiting';
+  const submitLabel = active ? t.connectDisconnect : t.connectConnect;
 
   return (
     <form
@@ -63,15 +80,13 @@ export const ConnectPanel = ({ initial, state, onConnect, onDisconnect }: Props)
         else onConnect({ url, password });
       }}
     >
-      <label className={labelCls}>
-        {t.connectUrl} <input className={inputCls} value={url} onChange={(e) => setUrl(e.target.value)} disabled={active} />
-      </label>
-      <span className={labelCls}>
-        <label htmlFor={passwordId}>{t.connectPassword}</label>
-        <input id={passwordId} className={inputCls} type={revealed ? 'text' : 'password'} value={password} onChange={(e) => setPassword(e.target.value)} disabled={active} autoComplete="off" />
-        <IconButton label={revealed ? t.connectHide : t.connectReveal} icon={revealed ? <EyeOffIcon /> : <EyeIcon />} controls={passwordId} onClick={toggleReveal} />
-      </span>
-      <IconButton type="submit" label={active ? t.connectDisconnect : t.connectConnect} icon={active ? <UnplugIcon /> : <PlugIcon />} solid={!active} />
+      <div className={urlCls}>
+        <TextField label={t.connectUrl} labelPlacement="side" value={url} onChange={setUrl} isDisabled={active} />
+      </div>
+      <PasswordField value={password} onChange={setPassword} isDisabled={active} isOpen={state.kind === 'open'} />
+      <IconButton type="submit" aria-label={submitLabel} tooltip={submitLabel} variant={active ? 'outline' : 'solid'}>
+        {active ? <UnplugIcon /> : <PlugIcon />}
+      </IconButton>
       <span role="status" className={statusCls} data-kind={state.kind}>
         {label(t, state)}
       </span>

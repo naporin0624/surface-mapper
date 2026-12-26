@@ -1,23 +1,24 @@
 import { useRef, useState } from 'react';
+import { IconButton, type IconButtonProps } from '@naporin0624/ui/icon-button';
+import { ExportIcon, ImportIcon } from '@naporin0624/ui/icons';
 import { useT } from '../../i18n/use-t';
 import { downloadMapping } from '../../io/export';
 import { parseImport, scaleMapping, type ImportResult } from '../../io/import';
 import type { Mapping } from '../../model/mapping';
 import { ImportDialog } from '../import-dialog';
-import { IconButton } from '../icon-button';
-import { ExportIcon, ImportIcon } from '../icons';
 
 type Mismatch = Extract<ImportResult, { kind: 'mismatch' }>;
 
 type Props = {
   mapping: Mapping;
-  online: boolean;
+  /** Set while an import cannot be sent. */
+  importUnavailable?: IconButtonProps['unavailable'];
   onApply: (m: Mapping) => Promise<boolean>;
   onError: (text: string) => void;
 };
 
 /** Import (file input) and Export (download) buttons for the toolbar. */
-export const ImportExport = ({ mapping, online, onApply, onError }: Props) => {
+export const ImportExport = ({ mapping, importUnavailable, onApply, onError }: Props) => {
   const t = useT();
   const fileRef = useRef<HTMLInputElement>(null);
   const [mismatch, setMismatch] = useState<Mismatch | null>(null);
@@ -37,7 +38,9 @@ export const ImportExport = ({ mapping, online, onApply, onError }: Props) => {
 
   return (
     <>
-      <IconButton label={t.importButton} icon={<ImportIcon />} unavailable={online ? undefined : {}} onClick={() => fileRef.current?.click()} />
+      <IconButton aria-label={t.importButton} tooltip={t.importButton} unavailable={importUnavailable} onPress={() => fileRef.current?.click()}>
+        <ImportIcon />
+      </IconButton>
       <input
         ref={fileRef}
         type="file"
@@ -51,7 +54,9 @@ export const ImportExport = ({ mapping, online, onApply, onError }: Props) => {
           void onFile(file);
         }}
       />
-      <IconButton label={t.exportButton} icon={<ExportIcon />} onClick={() => downloadMapping(mapping)} />
+      <IconButton aria-label={t.exportButton} tooltip={t.exportButton} onPress={() => downloadMapping(mapping)}>
+        <ExportIcon />
+      </IconButton>
       {mismatch === null ? null : (
         <ImportDialog
           json={mismatch.mapping.canvas}

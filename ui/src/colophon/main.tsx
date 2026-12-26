@@ -1,8 +1,10 @@
 import '../index.css';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
+import { trackInputModality } from '../input-modality';
 import { Colophon } from './colophon';
 
+trackInputModality(document);
 const root = document.getElementById('root');
 if (root === null) throw new Error('#root not found');
 createRoot(root).render(

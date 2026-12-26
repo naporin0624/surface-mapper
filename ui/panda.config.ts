@@ -1,8 +1,8 @@
-import { defineConfig, definePreset } from '@pandacss/dev';
-import { cannelloniPreset } from './src/design/cannelloni-preset';
+import { defineConfig } from '@pandacss/dev';
 
 export default defineConfig({
-  presets: ['@pandacss/preset-base', '@pandacss/preset-panda', definePreset(cannelloniPreset)],
+  designSystem: '@naporin0624/ui',
+  strictTokens: true,
   preflight: true,
   include: ['./src/**/*.{ts,tsx}'],
   exclude: [],
@@ -16,11 +16,16 @@ export default defineConfig({
           '100%': { backgroundPosition: '8px 0, -8px 100%, 0 -8px, 100% 8px' },
         },
       },
+      semanticTokens: {
+        colors: {
+          // around the canvas on the stage
+          bg: { pasteboard: { value: 'oklch(0.140 0 0)' } },
+        },
+      },
     },
   },
   globalCss: {
-    'html, body, #root': { height: '100%' },
-    body: { bg: 'bg.canvas', color: 'fg.default', fontFamily: 'body', fontSize: '12px', lineHeight: '1.5', margin: 0 },
-    '*, *::before, *::after': { borderRadius: '0' },
+    'html, body, #root': { height: 'full' },
+    body: { bg: 'bg.canvas', color: 'text.primary', fontFamily: 'sans', fontSize: 'xs', margin: '0' },
   },
 });

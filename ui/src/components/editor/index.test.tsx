@@ -5,7 +5,7 @@ import { StrictMode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fakeObs, mapping, type FakeObs } from '../../test/fake-obs';
 import { dispatchAtom } from '../../atoms/mapping';
-import { toastAtom } from '../../atoms/toast';
+import { recordNotices } from '../../test/notices';
 import { lifecycleAtom } from '../../atoms/lifecycle';
 import { selectSourceAtom } from '../../atoms/session';
 import { buildStore } from '../../test/store-harness';
@@ -19,6 +19,7 @@ const Mounted = () => {
 
 const renderEditor = async (obs: FakeObs, strict = false) => {
   const { store, instances } = buildStore(obs);
+  const raised = recordNotices(store);
   const tree = (
     <Provider store={store}>
       <Mounted />
@@ -30,7 +31,7 @@ const renderEditor = async (obs: FakeObs, strict = false) => {
     store.set(selectSourceAtom, 'Map');
     await vi.advanceTimersByTimeAsync(0);
   });
-  return Object.assign(store, { instances });
+  return Object.assign(store, { instances, raised });
 };
 
 const useEnvironment = (): void => {
@@ -91,13 +92,13 @@ describe('Editor later edits', () => {
     const obs = fakeObs(mapping(10));
     const store = await renderEditor(obs);
     const undo = (): HTMLButtonElement => screen.getByRole('button', { name: '元に戻す' });
-    expect(undo().disabled).toBe(true);
+    expect(undo().getAttribute('aria-disabled')).toBe('true');
     await act(async () => {
       store.set(dispatchAtom, { type: 'setGrid', size: 20 });
       await vi.advanceTimersByTimeAsync(0);
     });
     expect(screen.queryByText('Mapping を読み込み中…')).toBeNull();
-    expect(undo().disabled).toBe(false);
+    expect(undo().getAttribute('aria-disabled')).toBeNull();
   });
 });
 
@@ -121,7 +122,7 @@ describe('Editor history keys', () => {
     act(() => {
       fireEvent.keyDown(button, { key: 'z', metaKey: true });
     });
-    expect(undo().disabled).toBe(true);
+    expect(undo().getAttribute('aria-disabled')).toBe('true');
   });
 
   it('leaves Cmd+Z in a number field to the browser', async () => {
@@ -133,7 +134,7 @@ describe('Editor history keys', () => {
     act(() => {
       fireEvent.keyDown(field, { key: 'z', metaKey: true });
     });
-    expect(undo().disabled).toBe(false);
+    expect(undo().getAttribute('aria-disabled')).toBeNull();
   });
 });
 
@@ -178,7 +179,7 @@ describe('Editor reconnect and source switch', () => {
     const obs = fakeObs(mapping(10));
     obs.getMapping.mockResolvedValueOnce({ ok: false, error: 'plugin down' });
     const store = await renderEditor(obs);
-    expect(store.get(toastAtom)).toEqual({ id: 1, text: 'plugin down' });
+    expect(store.raised()).toEqual(['plugin down']);
   });
 });
 
