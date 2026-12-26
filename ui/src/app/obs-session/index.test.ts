@@ -9,6 +9,7 @@ type FakeConn = {
   disconnect: ReturnType<typeof vi.fn>;
   listMappingSources: ReturnType<typeof vi.fn>;
   listInputs: ReturnType<typeof vi.fn>;
+  getSceneCollection: ReturnType<typeof vi.fn>;
   close: (code: number) => void;
   onClose: ReturnType<typeof vi.fn>;
   listening: () => boolean;
@@ -35,14 +36,15 @@ const fakeConn = ({ replacesSocket = false }: FakeConnOptions = {}): FakeConn =>
       closeCb = null;
     };
   });
-  const client = { listMappingSources, listInputs } as unknown as ObsClient;
+  const getSceneCollection = vi.fn(async (): Promise<string | null> => 'A');
+  const client = { listMappingSources, listInputs, getSceneCollection } as unknown as ObsClient;
   const conn: ObsConnection = {
     client,
     connect,
     disconnect,
     onClose: onClose as ObsConnection['onClose'],
   };
-  return { conn, connect, disconnect, listMappingSources, listInputs, close: (code) => closeCb?.(code), onClose, listening: () => closeCb !== null };
+  return { conn, connect, disconnect, listMappingSources, listInputs, getSceneCollection, close: (code) => closeCb?.(code), onClose, listening: () => closeCb !== null };
 };
 
 const memoryStorage = (initial: Record<string, string> = {}) => {
@@ -87,29 +89,17 @@ describe('createObsSession', () => {
     expect(session.getState()).toMatchObject({ conn: { kind: 'idle' }, settings: { url: DEFAULT_URL, password: '' }, sources: [], sourcesError: null, inputs: [], selectedSource: null });
   });
 
-  it('start() restores the stored settings and selected source', () => {
-    const { session } = setup({ [STORAGE_KEYS.url]: 'ws://h:1', [STORAGE_KEYS.password]: 'pw', [STORAGE_KEYS.source]: 'Map' });
+  it('start() restores the stored settings but selects nothing before the sources are listed', () => {
+    const { session, events } = setup({ [STORAGE_KEYS.url]: 'ws://h:1', [STORAGE_KEYS.password]: 'pw', [STORAGE_KEYS.source]: 'Map' });
     session.start();
-    expect(session.getState()).toMatchObject({ settings: { url: 'ws://h:1', password: 'pw' }, selectedSource: 'Map' });
-  });
-
-  it('start() emits selectedSourceChanged for the restored source', () => {
-    const { session, events } = setup({ [STORAGE_KEYS.source]: 'Map' });
-    session.start();
-    expect(events).toContainEqual({ type: 'selectedSourceChanged', source: 'Map' });
+    expect(session.getState()).toMatchObject({ settings: { url: 'ws://h:1', password: 'pw' }, selectedSource: null });
+    expect(events.some((e) => e.type === 'selectedSourceChanged')).toBe(false);
   });
 
   it('start() keeps default settings when nothing is stored', () => {
     const { session } = setup();
     session.start();
     expect(session.getState().settings).toEqual({ url: DEFAULT_URL, password: '' });
-  });
-
-  it('start() does not overwrite a source selected before it', () => {
-    const { session } = setup({ [STORAGE_KEYS.source]: 'Old' });
-    session.selectSource('New');
-    session.start();
-    expect(session.getState().selectedSource).toBe('New');
   });
 
   it('auto-connects with the stored settings on start()', async () => {
@@ -367,7 +357,7 @@ describe('createObsSession', () => {
       expect(f.listMappingSources).toHaveBeenCalledTimes(1);
       expect(session.getState().sources).toEqual([{ name: 'Map', width: 1920, height: 1080 }]);
       expect(session.getState().inputs).toEqual(['cam']);
-      expect(events.map((e) => e.type)).toEqual(['sourcesChanged', 'inputsChanged']);
+      expect(events.map((e) => e.type)).toEqual(['selectedSourceChanged', 'sourcesChanged', 'listSettled', 'inputsChanged']);
     });
 
     it('a consumer can reload from the connChanged open event', async () => {
@@ -401,19 +391,195 @@ describe('createObsSession', () => {
   });
 
   describe('selected source', () => {
-    it('persists the selection and emits selectedSourceChanged', () => {
-      const { session, storage, events } = setup();
-      session.selectSource('Map');
-      expect(session.getState().selectedSource).toBe('Map');
-      expect(storage.data.get(STORAGE_KEYS.source)).toBe('Map');
-      expect(events).toContainEqual({ type: 'selectedSourceChanged', source: 'Map' });
+    const listed = (...names: string[]) => ({ ok: true, sources: names.map((name) => ({ name, width: 1, height: 1 })) }) as const;
+    const failed = { ok: false, error: 'plugin missing' } as const;
+    const remembered = (storage: ReturnType<typeof memoryStorage>): unknown => JSON.parse(storage.data.get(STORAGE_KEYS.sources) ?? '{}');
+
+    /** A session that has listed collection `A` with sources `Map` and `Other`, `Map` chosen by the user. */
+    const chosen = async (stored: Record<string, string> = {}) => {
+      const made = setup(stored);
+      made.f.listMappingSources.mockResolvedValue(listed('Map', 'Other'));
+      await made.session.reloadSources();
+      made.session.selectSource('Map');
+      made.events.length = 0;
+      return made;
+    };
+
+    const show = async (made: Awaited<ReturnType<typeof chosen>>, collection: string | null, result: ReturnType<typeof listed> | typeof failed) => {
+      made.f.getSceneCollection.mockResolvedValue(collection);
+      made.f.listMappingSources.mockResolvedValue(result);
+      await made.session.reloadSources();
+    };
+
+    const settled = (events: readonly ObsSessionEvent[]) => events.filter((e) => e.type === 'listSettled');
+
+    it('remembers a choice for the current collection and leaves the legacy key alone', async () => {
+      const { storage } = await chosen({ [STORAGE_KEYS.source]: 'Old' });
+      expect(remembered(storage)).toEqual({ A: 'Map' });
+      expect(storage.data.get(STORAGE_KEYS.source)).toBe('Old');
     });
 
-    it('clears the stored name when selecting null', () => {
-      const { session, storage } = setup({ [STORAGE_KEYS.source]: 'Map' });
-      session.selectSource(null);
-      expect(session.getState().selectedSource).toBeNull();
-      expect(storage.data.get(STORAGE_KEYS.source)).toBe('');
+    it('returns to the choice of a collection after visiting another', async () => {
+      const made = await chosen();
+      await show(made, 'B', listed('Wall', 'Floor'));
+      expect(made.session.getState().selectedSource).toBeNull();
+      made.session.selectSource('Floor');
+      await show(made, 'A', listed('Map', 'Other'));
+      expect(made.session.getState().selectedSource).toBe('Map');
+      await show(made, 'B', listed('Wall', 'Floor'));
+      expect(made.session.getState().selectedSource).toBe('Floor');
+    });
+
+    it('announces a collection switch before the selection moves', async () => {
+      const made = await chosen();
+      let atSwitch: string | null | undefined;
+      made.session.subscribe((e) => {
+        if (e.type === 'collectionSwitched') atSwitch = made.session.getState().selectedSource;
+      });
+      await show(made, 'B', listed('Wall'));
+      expect(atSwitch).toBe('Map');
+      expect(settled(made.events)).toEqual([{ type: 'listSettled', switched: true, reselected: true }]);
+    });
+
+    it('abandons nothing on the first list', async () => {
+      const { session, events } = setup();
+      session.collectionChanging();
+      session.collectionChanged();
+      await session.reloadSources();
+      expect(events.some((e) => e.type === 'collectionSwitched')).toBe(false);
+    });
+
+    it.each([
+      ['selects automatically', listed('Solo'), 'Solo'],
+      ['deselects', listed('X', 'Y'), null],
+      ['finds nothing', listed(), null],
+    ])('stores nothing when it %s', async (_case, result, selected) => {
+      const made = await chosen();
+      await show(made, 'B', result);
+      expect(made.session.getState().selectedSource).toBe(selected);
+      expect(remembered(made.storage)).toEqual({ A: 'Map' });
+    });
+
+    it('keeps the memory through an empty list and selects again when the source is back', async () => {
+      const made = await chosen();
+      await show(made, 'A', listed());
+      expect(made.session.getState().selectedSource).toBeNull();
+      await show(made, 'A', listed('Map', 'Other'));
+      expect(made.session.getState().selectedSource).toBe('Map');
+    });
+
+    it('lists nothing and keeps the selection while the collection is changing', async () => {
+      const made = await chosen();
+      made.session.collectionChanging();
+      made.f.listMappingSources.mockClear();
+      made.session.inventoryChanged();
+      await settle();
+      expect(made.f.listMappingSources).not.toHaveBeenCalled();
+      expect(made.f.listInputs).not.toHaveBeenCalled();
+      expect(made.session.getState().selectedSource).toBe('Map');
+    });
+
+    it('drops a list requested before the change started', async () => {
+      const made = await chosen();
+      const late = Promise.withResolvers<ReturnType<typeof listed>>();
+      made.f.listMappingSources.mockReturnValueOnce(late.promise);
+      const request = made.session.reloadSources();
+      await settle();
+      made.session.collectionChanging();
+      late.resolve(listed('Partial'));
+      await request;
+      expect(made.session.getState().selectedSource).toBe('Map');
+      expect(made.events).toEqual([{ type: 'paused' }]);
+    });
+
+    it('drops the answer of an older request that arrives last', async () => {
+      const made = await chosen();
+      const late = Promise.withResolvers<ReturnType<typeof listed>>();
+      made.f.listMappingSources.mockReturnValueOnce(late.promise);
+      const first = made.session.reloadSources();
+      await settle();
+      await show(made, 'B', listed('Wall'));
+      late.resolve(listed('Map', 'Other'));
+      await first;
+      expect(made.session.getState().selectedSource).toBe('Wall');
+    });
+
+    it('does not stay changing after the connection drops', async () => {
+      const made = await chosen();
+      made.session.start();
+      await settle();
+      made.session.collectionChanging();
+      made.f.close(1006);
+      await settle(500);
+      made.f.listMappingSources.mockClear();
+      made.session.inventoryChanged();
+      await settle();
+      expect(made.f.listMappingSources).toHaveBeenCalledTimes(1);
+    });
+
+    it('keeps everything when listing the same collection fails', async () => {
+      const made = await chosen();
+      await show(made, 'A', failed);
+      expect(made.session.getState()).toMatchObject({ selectedSource: 'Map', sourcesError: 'plugin missing' });
+      expect(made.session.getState().sources).toHaveLength(2);
+    });
+
+    it('clears the selection and the old list when listing fails after a switch, and recovers on reload', async () => {
+      const made = await chosen();
+      await show(made, 'B', failed);
+      expect(made.session.getState()).toMatchObject({ selectedSource: null, sources: [], sourcesError: 'plugin missing' });
+      await show(made, 'B', listed('Wall'));
+      expect(made.session.getState()).toMatchObject({ selectedSource: 'Wall', sourcesError: null });
+    });
+
+    it('works from the legacy name when OBS cannot name the collection', async () => {
+      const made = setup({ [STORAGE_KEYS.source]: 'Other' });
+      made.f.getSceneCollection.mockResolvedValue(null);
+      made.f.listMappingSources.mockResolvedValue(listed('Map', 'Other'));
+      await made.session.reloadSources();
+      expect(made.session.getState().selectedSource).toBe('Other');
+      expect(settled(made.events)).toHaveLength(1);
+    });
+
+    it('treats a change event as a switch when the name is never known', async () => {
+      const made = setup();
+      made.f.getSceneCollection.mockResolvedValue(null);
+      await made.session.reloadSources();
+      made.session.collectionChanging();
+      made.session.collectionChanged();
+      await made.session.reloadSources();
+      expect(made.events.filter((e) => e.type === 'collectionSwitched')).toHaveLength(1);
+    });
+
+    it('keeps the last known name when one request cannot read it', async () => {
+      const made = await chosen();
+      await show(made, null, listed('Map', 'Other'));
+      made.session.selectSource('Other');
+      expect(remembered(made.storage)).toEqual({ A: 'Other' });
+    });
+
+    it('follows a rename of the selected source and remembers the new name', async () => {
+      const made = await chosen();
+      made.session.renameSource('Map', 'Wall');
+      expect(made.session.getState().selectedSource).toBe('Wall');
+      expect(made.session.getState().sources.map((s) => s.name)).toEqual(['Wall', 'Other']);
+      expect(remembered(made.storage)).toEqual({ A: 'Wall' });
+      expect(made.events).toContainEqual({ type: 'selectedSourceChanged', source: 'Wall' });
+    });
+
+    it('ignores a rename of anything else', async () => {
+      const made = await chosen();
+      made.session.renameSource('Other', 'Wall');
+      expect(made.session.getState().selectedSource).toBe('Map');
+      expect(remembered(made.storage)).toEqual({ A: 'Map' });
+      expect(made.events).toEqual([]);
+    });
+
+    it('selecting null keeps the memory', async () => {
+      const made = await chosen();
+      made.session.selectSource(null);
+      expect(made.session.getState().selectedSource).toBeNull();
+      expect(remembered(made.storage)).toEqual({ A: 'Map' });
     });
   });
 

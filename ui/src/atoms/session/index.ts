@@ -18,6 +18,9 @@ export const sourcesAtom = atom((get) => get(sessionStateAtom).sources);
 export const sourcesErrorAtom = atom((get) => get(sessionStateAtom).sourcesError);
 export const inputsAtom = atom((get) => get(sessionStateAtom).inputs);
 export const selectedSourceAtom = atom((get) => get(sessionStateAtom).selectedSource);
+export const pausedAtom = atom((get) => get(sessionStateAtom).paused);
+export const resumesAtom = atom((get) => get(sessionStateAtom).resumes);
+export const loadGenerationAtom = atom((get) => get(sessionStateAtom).generation);
 export const settingsAtom = atom((get) => get(sessionStateAtom).settings);
 export const clientAtom = atom((get) => get(instancesAtom).session.client);
 

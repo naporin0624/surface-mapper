@@ -2,13 +2,13 @@ import { Component, Suspense, type ReactNode } from 'react';
 import { useAtomValue, useSetAtom } from 'jotai';
 import { localizeError } from '../../i18n/localize-error';
 import { useT } from '../../i18n/use-t';
-import { retryLoadAtom } from '../../atoms/mapping';
-import { selectedSourceAtom } from '../../atoms/session';
+import { hasLiveEditorAtom, retryLoadAtom } from '../../atoms/mapping';
+import { loadGenerationAtom, selectedSourceAtom } from '../../atoms/session';
 import { reportErrorAtom } from '../../atoms/toast';
 import { buttonCls } from '../styles.css';
 import { noteCls } from './styles.css';
 
-type BoundaryProps = { children: ReactNode; onError: (error: Error) => void; fallback: (error: Error, reset: () => void) => ReactNode };
+type BoundaryProps = { children: ReactNode; recovered: boolean; onError: (error: Error) => void; fallback: (error: Error, reset: () => void) => ReactNode };
 type BoundaryState = { error: Error | null };
 
 class ErrorBoundary extends Component<BoundaryProps, BoundaryState> {
@@ -24,18 +24,25 @@ class ErrorBoundary extends Component<BoundaryProps, BoundaryState> {
 
   reset = (): void => this.setState({ error: null });
 
+  // only a panel that was already showing: an error thrown by the live editor itself must stay
+  override componentDidUpdate(prevProps: BoundaryProps, prevState: BoundaryState): void {
+    if (!prevProps.recovered && this.props.recovered && prevState.error !== null) this.reset();
+  }
+
   override render(): ReactNode {
     const { error } = this.state;
     return error === null ? this.props.children : this.props.fallback(error, this.reset);
   }
 }
 
-/** First-load Suspense fallback plus the load-failure message (and one toast) with Retry; resets per source. */
+/** First-load Suspense fallback plus the load-failure message (and one toast) with Retry; resets per source and collection switch, or once the source is open after all. */
 export const LoadBoundary = ({ children }: { children: ReactNode }) => {
   const t = useT();
   const retry = useSetAtom(retryLoadAtom);
   const report = useSetAtom(reportErrorAtom);
   const selected = useAtomValue(selectedSourceAtom);
+  const generation = useAtomValue(loadGenerationAtom);
+  const live = useAtomValue(hasLiveEditorAtom);
   const failed = (error: Error, reset: () => void): ReactNode => (
     <div className={noteCls}>
       {t.editorLoadFailed(localizeError(t, error.message))}
@@ -52,7 +59,7 @@ export const LoadBoundary = ({ children }: { children: ReactNode }) => {
     </div>
   );
   return (
-    <ErrorBoundary key={selected} fallback={failed} onError={(error) => report(error.message)}>
+    <ErrorBoundary key={`${String(generation)}:${selected ?? ''}`} recovered={live} fallback={failed} onError={(error) => report(error.message)}>
       <Suspense fallback={<div className={noteCls}>{t.editorLoading}</div>}>{children}</Suspense>
     </ErrorBoundary>
   );

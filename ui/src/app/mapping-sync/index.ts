@@ -1,5 +1,6 @@
 import type { Mapping } from '../../model/mapping';
 import type { ObsClient } from '../../obs/client';
+import { IMPORT_PAUSED } from '../../i18n/localize-error';
 import type { Action } from '../../editor/reducer';
 import { initialEditorState, type EditorState } from '../../editor/state';
 import { createEmitter } from '../emitter';
@@ -73,6 +74,15 @@ const whenAlive =
     if (!isDisposed()) fn(...args);
   };
 
+/** An import is a direct write, so it is refused while offline rather than queued. */
+const importer =
+  (switcher: ReturnType<typeof createSwitcher>, emit: (e: MappingSyncEvent) => void) =>
+  async (mapping: Mapping): Promise<boolean> => {
+    if (switcher.isOnline()) return switcher.current()?.applyImport(mapping) ?? false;
+    emit({ type: 'error', message: IMPORT_PAUSED });
+    return false;
+  };
+
 /** getState() keeps returning the same object until a field changes. */
 const createSnapshot = (read: () => MappingSyncState, online: boolean) => {
   let snapshot: MappingSyncState = { source: null, editor: null, overlayEnabled: false, online };
@@ -134,6 +144,8 @@ export const createMappingSync = (deps: MappingSyncDeps) => {
     /** Switches source: flushes (or drains) the old one to itself, applies changes seen since load(), sends the selection. */
     open: live(switcher.open),
     close: live(switcher.close),
+    /** Closes every session without sending; true when an unsent edit was thrown away. */
+    abandonAll: (): boolean => !disposed && switcher.abandonAll(),
     dispatch: (action: Action): void => switcher.current()?.dispatch(action),
     /** Marks offline: edits stay pending and nothing is sent until reconnect(). */
     goOffline: live(switcher.goOffline),
@@ -144,7 +156,7 @@ export const createMappingSync = (deps: MappingSyncDeps) => {
       await switcher.current()?.reload();
     },
     setOverlay: (enabled: boolean): void => switcher.current()?.setOverlay(enabled),
-    applyImport: (mapping: Mapping): Promise<boolean> => switcher.current()?.applyImport(mapping) ?? Promise.resolve(false),
+    applyImport: importer(switcher, emit),
     /** Subscribes MappingChanged/OverlayChanged of all sources until the returned stop (idempotent). */
     watchRemote: (): (() => void) => feed.watch(),
     /** Runs the idle and divergence resyncs on the active source (and the ones opened later) until the returned stop. */

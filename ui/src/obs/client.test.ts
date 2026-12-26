@@ -168,7 +168,6 @@ describe('obs client', () => {
     ['InputCreated', { inputName: 'Spout2 Capture', inputUuid: 'u1', inputKind: 'spout_capture' }],
     ['InputRemoved', { inputName: 'Camera', inputUuid: 'u2' }],
     ['InputNameChanged', { inputUuid: 'u3', oldInputName: 'Cam', inputName: 'Camera' }],
-    ['CurrentSceneCollectionChanged', { sceneCollectionName: 'surface-mapper' }],
   ])('onInventoryChanged fires on %s', (event, data) => {
     const f = fakeSocket();
     const cb = vi.fn();
@@ -186,6 +185,43 @@ describe('obs client', () => {
     off();
     f.emit('InputCreated', { inputName: 'Camera', inputUuid: 'u1', inputKind: 'dshow_input' });
     expect(cb).not.toHaveBeenCalled();
+    expect(f.listenerCount()).toBe(0);
+  });
+
+  it('getSceneCollection returns the current collection name, or null when it cannot be read', async () => {
+    const f = fakeSocket();
+    const client = createClient(f.socket);
+    f.call.mockResolvedValueOnce({ currentSceneCollectionName: 'Live', sceneCollections: ['Live'] });
+    expect(await client.getSceneCollection()).toBe('Live');
+    expect(f.call).toHaveBeenCalledWith('GetSceneCollectionList');
+    f.call.mockRejectedValueOnce(new Error('not ready'));
+    vi.spyOn(console, 'warn').mockImplementationOnce(() => undefined);
+    expect(await client.getSceneCollection()).toBeNull();
+    f.call.mockResolvedValueOnce({});
+    expect(await client.getSceneCollection()).toBeNull();
+  });
+
+  it.each([
+    ['onCollectionChanging', 'CurrentSceneCollectionChanging'],
+    ['onCollectionChanged', 'CurrentSceneCollectionChanged'],
+  ] as const)('%s fires on %s until unsubscribed', (listen, event) => {
+    const f = fakeSocket();
+    const cb = vi.fn();
+    const off = createClient(f.socket)[listen](cb);
+    f.emit(event, { sceneCollectionName: 'Live' });
+    off();
+    f.emit(event, { sceneCollectionName: 'Live' });
+    expect(cb).toHaveBeenCalledTimes(1);
+    expect(f.listenerCount()).toBe(0);
+  });
+
+  it('onInputRenamed reports the old and the new name', () => {
+    const f = fakeSocket();
+    const cb = vi.fn();
+    const off = createClient(f.socket).onInputRenamed(cb);
+    f.emit('InputNameChanged', { inputUuid: 'u', oldInputName: 'Map', inputName: 'Wall' });
+    expect(cb).toHaveBeenCalledWith('Map', 'Wall');
+    off();
     expect(f.listenerCount()).toBe(0);
   });
 });

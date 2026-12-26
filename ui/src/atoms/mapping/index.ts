@@ -1,4 +1,4 @@
-import { atom, type Getter } from 'jotai';
+import { atom } from 'jotai';
 import { atomWithRefresh } from 'jotai/utils';
 import type { LoadResult, MappingSyncState } from '../../app/mapping-sync';
 import type { Mapping } from '../../model/mapping';
@@ -12,7 +12,7 @@ import { MAX_TREE_DEPTH } from '../../model/validate-tree';
 import { commandAtom } from '../command';
 import { instancesAtom } from '../instances';
 import { collapsedGroupsAtom } from '../layers';
-import { selectedSourceAtom } from '../session';
+import { pausedAtom, resumesAtom, selectedSourceAtom } from '../session';
 import { streamAtom } from '../stream';
 import { reportErrorAtom } from '../toast';
 
@@ -36,7 +36,11 @@ const isLiveFor = (state: MappingSyncState | undefined, source: string | null): 
 /** Hybrid step 1: one GetMapping for the selected source. Rejects on failure (ErrorBoundary); refresh = Retry. */
 export const loadMappingAtom = atomWithRefresh(async (get): Promise<LoadedMapping | null> => {
   const source = get(selectedSourceAtom);
+  const paused = get(pausedAtom);
+  get(resumesAtom);
   if (source === null) return null;
+  // stays loading: the end of the pause recomputes this atom
+  if (paused) return new Promise<never>(() => undefined);
   const loaded = await get(instancesAtom).sync.load(source);
   return { source, editor: loaded.editor, overlayEnabled: loaded.overlayEnabled, loaded };
 });
@@ -50,28 +54,30 @@ export const mappingViewAtom = atom((get): MappingView | null | Promise<MappingV
 export const hasLiveEditorAtom = atom((get) => isLiveFor(get(syncStateAtom), get(selectedSourceAtom)));
 
 /** A failed load resolves to null here; LoadBoundary is what reports it. */
-const loadedOrNull = async (get: Getter): Promise<LoadedMapping | null> => {
+const loadedOrNull = async (pending: Promise<LoadedMapping | null>): Promise<LoadedMapping | null> => {
   try {
-    return await get(loadMappingAtom);
+    return await pending;
   } catch {
     return null;
   }
 };
 
-/** Opens the loaded source as the active session; a no-op when it is already open, the selection moved on, or the load failed. */
+/** Opens the loaded source as the active session; a no-op when it is already open, the load was superseded, or it failed. */
 export const activateMappingAtom = atom(null, async (get): Promise<void> => {
   const { sync } = get(instancesAtom);
-  if (sync.getState().source === get(selectedSourceAtom)) return;
-  const loaded = await loadedOrNull(get);
-  if (loaded === null || loaded.source !== get(selectedSourceAtom)) return;
+  if (get(pausedAtom) || sync.getState().source === get(selectedSourceAtom)) return;
+  const pending = get(loadMappingAtom);
+  const loaded = await loadedOrNull(pending);
+  // a later selection or refetch (the collection may have changed) makes this answer stale
+  if (loaded === null || get(loadMappingAtom) !== pending) return;
   sync.open(loaded.source, loaded.loaded);
 });
 
 export const retryLoadAtom = atom(null, (_get, set): void => set(loadMappingAtom));
 
-/** On reconnect: re-fetch the selected source unless it is already open (sync.reconnect() covers that). */
-export const reloadUnopenedMappingAtom = atom(null, (get, set): void => {
-  if (!isLiveFor(get(syncStateAtom), get(selectedSourceAtom))) set(loadMappingAtom);
+/** On resuming: opens an unchanged selection that is not open. A new selection is left to the editor. */
+export const activateUnopenedMappingAtom = atom(null, (get, set, reselected: boolean): void => {
+  if (!reselected && !isLiveFor(get(syncStateAtom), get(selectedSourceAtom))) void set(activateMappingAtom);
 });
 
 const prunedCollapsed = (collapsed: ReadonlySet<string>, mapping: Mapping): ReadonlySet<string> | null => {
@@ -123,6 +129,6 @@ export const setOverlayAtom = commandAtom((i, enabled: boolean) => i.sync.setOve
 export const importAtom = atom(null, async (get, _set, mapping: Mapping): Promise<boolean> => {
   const { sync } = get(instancesAtom);
   const accepted = await sync.applyImport(mapping);
-  if (accepted) await sync.reload();
+  if (accepted && sync.getState().online) await sync.reload();
   return accepted;
 });

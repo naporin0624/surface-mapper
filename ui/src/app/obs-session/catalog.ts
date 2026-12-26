@@ -4,11 +4,11 @@ export type SourcesResult = VendorResult<{ sources: MappingSourceInfo[] }>;
 
 export type CatalogDeps = {
   client: () => ObsClient;
-  onSources: (result: SourcesResult) => void;
+  onSources: (collection: string | null, result: SourcesResult) => void;
   onInputs: (inputs: string[]) => void;
 };
 
-/** Source and input lists; a newer request supersedes an older one still in flight. */
+/** Source and input lists (sources with their scene collection); a newer request supersedes an older one still in flight. */
 export const createCatalog = (d: CatalogDeps) => {
   let sourcesRequest = 0;
   let inputsRequest = 0;
@@ -17,8 +17,11 @@ export const createCatalog = (d: CatalogDeps) => {
   const reloadSources = async (): Promise<void> => {
     sourcesRequest = sourcesRequest + 1;
     const mine = sourcesRequest;
-    const result = await d.client().listMappingSources();
-    if (!disposed && mine === sourcesRequest) d.onSources(result);
+    const client = d.client();
+    // asked twice: a single unanswered request would otherwise count as a switch after a reconnect
+    const collection = (await client.getSceneCollection()) ?? (await client.getSceneCollection());
+    const result = await client.listMappingSources();
+    if (!disposed && mine === sourcesRequest) d.onSources(collection, result);
   };
 
   const reloadInputs = async (): Promise<void> => {
@@ -31,6 +34,11 @@ export const createCatalog = (d: CatalogDeps) => {
   return {
     reloadSources,
     reloadInputs,
+    /** Makes every answer still on its way stale. */
+    invalidate: (): void => {
+      sourcesRequest = sourcesRequest + 1;
+      inputsRequest = inputsRequest + 1;
+    },
     dispose: (): void => {
       disposed = true;
     },

@@ -12,9 +12,10 @@ export const createDrainSet = () => {
     return old.handOver();
   };
 
-  const abandonAll = (): void => {
-    for (const s of sessions) s.abandon();
+  const abandonAll = (): boolean => {
+    const dropped = [...sessions].map((s) => s.abandon());
     sessions.clear();
+    return dropped.includes(true);
   };
 
   return {
