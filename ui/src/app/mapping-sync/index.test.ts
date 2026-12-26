@@ -51,6 +51,10 @@ const fake = (initial: Mapping): Fake => {
     onMappingChanged,
     onOverlayChanged,
     onInventoryChanged: () => () => undefined,
+    getSceneCollection: async () => null,
+    onCollectionChanging: () => () => undefined,
+    onCollectionChanged: () => () => undefined,
+    onInputRenamed: () => () => undefined,
   };
   return {
     client,
@@ -1263,6 +1267,60 @@ describe('createMappingSync', () => {
       f.emit(mapping(20), undefined, 'Map', 'd2-1');
       expect(dock1.getState().editor?.inFlight).toHaveLength(1);
       expect(dock1.getState().editor?.needsResync).toBe(true);
+    });
+  });
+
+  describe('abandonAll (the scene collection changed)', () => {
+    const offlineEdit = async () => {
+      const f = fake(mapping(10));
+      const made = await mount(f);
+      made.sync.goOffline();
+      made.sync.dispatch({ type: 'setGrid', size: 20 });
+      return { f, ...made };
+    };
+
+    it('drops the unsent edit, closes the source and reports it', async () => {
+      const { f, sync, events } = await offlineEdit();
+      expect(sync.abandonAll()).toBe(true);
+      expect(sync.getState().source).toBeNull();
+      expect(events.at(-1)).toEqual({ type: 'sourceChanged', source: null });
+      await sync.reconnect();
+      await settle(5000);
+      expect(f.setMapping).not.toHaveBeenCalled();
+    });
+
+    it('drops the edit of an old source still draining', async () => {
+      const { f, sync } = await offlineEdit();
+      await openSource(sync, 'Other');
+      expect(sync.abandonAll()).toBe(true);
+      await sync.reconnect();
+      await settle(5000);
+      expect(f.setMapping).not.toHaveBeenCalled();
+    });
+
+    it('reports nothing dropped when everything was delivered, and sends no overlay switch-off', async () => {
+      const f = fake(mapping(10));
+      const { sync } = await mount(f);
+      sync.setOverlay(true);
+      await settle();
+      sync.goOffline();
+      f.setOverlay.mockClear();
+      expect(sync.abandonAll()).toBe(false);
+      expect(sync.abandonAll()).toBe(false);
+      expect(f.setOverlay).not.toHaveBeenCalled();
+    });
+
+    it('ignores the late refusal of a request that was in flight', async () => {
+      const f = fake(mapping(10));
+      const reply = deferred<VendorResult<{}>>();
+      f.setMapping.mockImplementationOnce(() => reply.promise);
+      const { sync, events } = await mount(f);
+      sync.dispatch({ type: 'setGrid', size: 20 });
+      sync.goOffline();
+      sync.abandonAll();
+      reply.resolve({ ok: false, error: 'source not found: Map' });
+      await settle();
+      expect(events.filter((e) => e.type === 'error')).toEqual([]);
     });
   });
 });

@@ -8,11 +8,20 @@ export const settle = async (ms = 0): Promise<void> => {
 };
 
 /** A jotai store wired to the fake OBS with fake timers; nothing is mounted yet. */
-export const buildStore = (obs: FakeObs) => {
+export const memoryStorage = (initial: Record<string, string> = {}) => {
+  const data = new Map(Object.entries(initial));
+  return {
+    data,
+    read: (key: string, fallback: string): string => data.get(key) ?? fallback,
+    write: (key: string, value: string): void => void data.set(key, value),
+  };
+};
+
+export const buildStore = (obs: FakeObs, storage = memoryStorage()) => {
   const store = createStore();
   const instances = createInstances({
     connection: obs.connection,
-    storage: { read: (_key, fallback) => fallback, write: () => undefined },
+    storage,
     now: () => Date.now(),
     setTimer: (fn, ms) => setTimeout(fn, ms),
     clearTimer: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>),

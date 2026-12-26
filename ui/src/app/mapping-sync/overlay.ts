@@ -38,7 +38,8 @@ export const createOverlayControl = (d: OverlayDeps) => {
 
   const sendToggle = async (value: boolean): Promise<void> => {
     const r = await d.client.setOverlay(d.source, { enabled: value, ...selectionState() });
-    if (r.ok) return;
+    // a closed source may no longer exist under this name: its refusal says nothing useful
+    if (r.ok || d.state.closed()) return;
     owned = false;
     setFlag(!value);
     d.fail(r.error);
@@ -57,7 +58,7 @@ export const createOverlayControl = (d: OverlayDeps) => {
   };
 
   const release = (): void => {
-    if (owned) void d.client.setOverlay(d.source, overlayOff());
+    if (owned && d.state.online()) void d.client.setOverlay(d.source, overlayOff());
   };
 
   return { enabled: (): boolean => enabled, announce: (): void => d.emit(enabled), sendSelection, toggle, adopt, follow: setFlag, release };

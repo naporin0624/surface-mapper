@@ -33,6 +33,12 @@ export interface ObsClient {
   onOverlayChanged(cb: (sourceName: string, enabled: boolean) => void): () => void;
   /** Fires when the set of OBS inputs (Mapping sources included) may have changed. */
   onInventoryChanged(cb: () => void): () => void;
+  /** The current scene collection; null when OBS cannot tell. */
+  getSceneCollection(): Promise<string | null>;
+  /** From here until onCollectionChanged the input lists are partial. */
+  onCollectionChanging(cb: () => void): () => void;
+  onCollectionChanged(cb: () => void): () => void;
+  onInputRenamed(cb: (from: string, to: string) => void): () => void;
 }
 
 const VENDOR = 'surface-mapper';
@@ -108,14 +114,34 @@ const subscribeVendor = (obs: ObsSocket, handler: (ev: VendorEventPayload) => vo
   };
 };
 
-const INVENTORY_EVENTS = ['InputCreated', 'InputRemoved', 'InputNameChanged', 'CurrentSceneCollectionChanged'] as const;
+const INVENTORY_EVENTS = ['InputCreated', 'InputRemoved', 'InputNameChanged'] as const;
 
-const subscribeInventory = (obs: ObsSocket, cb: () => void): (() => void) => {
+type SignalEvent = (typeof INVENTORY_EVENTS)[number] | 'CurrentSceneCollectionChanging' | 'CurrentSceneCollectionChanged';
+
+const subscribeSignals = (obs: ObsSocket, events: readonly SignalEvent[], cb: () => void): (() => void) => {
   const handler = (): void => cb();
-  for (const event of INVENTORY_EVENTS) obs.on(event, handler);
+  for (const event of events) obs.on(event, handler);
   return () => {
-    for (const event of INVENTORY_EVENTS) obs.off(event, handler);
+    for (const event of events) obs.off(event, handler);
   };
+};
+
+const subscribeRenames = (obs: ObsSocket, cb: (from: string, to: string) => void): (() => void) => {
+  const handler = (e: { oldInputName: string; inputName: string }): void => cb(e.oldInputName, e.inputName);
+  obs.on('InputNameChanged', handler);
+  return () => {
+    obs.off('InputNameChanged', handler);
+  };
+};
+
+const sceneCollectionName = async (obs: ObsSocket): Promise<string | null> => {
+  try {
+    const res = await obs.call('GetSceneCollectionList');
+    return typeof res.currentSceneCollectionName === 'string' ? res.currentSceneCollectionName : null;
+  } catch (e) {
+    console.warn('GetSceneCollectionList failed', e);
+    return null;
+  }
 };
 
 /** The slice of OBSWebSocket the client uses (lets tests pass a fake). */
@@ -163,7 +189,11 @@ export const createClient = (obs: ObsSocket): ObsClient => {
     listInputs: () => listInputNames(obs),
     onMappingChanged: (cb) => subscribeVendor(obs, mappingChangedHandler(cb)),
     onOverlayChanged: (cb) => subscribeVendor(obs, overlayChangedHandler(cb)),
-    onInventoryChanged: (cb) => subscribeInventory(obs, cb),
+    onInventoryChanged: (cb) => subscribeSignals(obs, INVENTORY_EVENTS, cb),
+    getSceneCollection: () => sceneCollectionName(obs),
+    onCollectionChanging: (cb) => subscribeSignals(obs, ['CurrentSceneCollectionChanging'], cb),
+    onCollectionChanged: (cb) => subscribeSignals(obs, ['CurrentSceneCollectionChanged'], cb),
+    onInputRenamed: (cb) => subscribeRenames(obs, cb),
   };
 };
 

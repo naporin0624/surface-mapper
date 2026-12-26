@@ -136,6 +136,8 @@ export const ja = {
 
   errorEmptyResponse: '応答が空でした',
   errorUnknown: '不明なエラー',
+  errorEditsDiscarded: 'シーンコレクションが切り替わったため、送信前の変更を破棄しました。',
+  errorImportPaused: 'シーンコレクションを確認中です。少し待ってからもう一度インポートしてください。',
 
   groupMixedParents: '同じ階層のものを選んでください',
   groupTooDeep: (max: number) => `これ以上深い階層にはできません（${String(max)} 階層まで）`,

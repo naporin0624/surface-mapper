@@ -2,7 +2,9 @@
 export const STORAGE_KEYS = {
   url: 'surface-mapper.url',
   password: 'surface-mapper.password',
+  /** Read only: the name remembered before memories became per scene collection. */
   source: 'surface-mapper.source',
+  sources: 'surface-mapper.sources',
 } as const;
 
 export const DEFAULT_URL = 'ws://127.0.0.1:4455';

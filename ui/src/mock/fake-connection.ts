@@ -158,6 +158,10 @@ export const createFakeConnection = (log: MockLog, getDelayMs = 800): ObsConnect
       return () => plugin.listeners.overlay.delete(cb);
     },
     onInventoryChanged: () => () => undefined,
+    getSceneCollection: async () => 'Mock',
+    onCollectionChanging: () => () => undefined,
+    onCollectionChanged: () => () => undefined,
+    onInputRenamed: () => () => undefined,
   };
   const onClose: ObsConnection['onClose'] = (cb) => {
     log.setDrop(() => cb(1006));

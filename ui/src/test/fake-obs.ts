@@ -18,11 +18,30 @@ const listenerSlot = <F>() => {
   };
 };
 
+const fakeCollectionEvents = (inventory: () => (() => void) | null) => {
+  const changing = listenerSlot<() => void>();
+  const changed = listenerSlot<() => void>();
+  const renamed = listenerSlot<(from: string, to: string) => void>();
+  const getSceneCollection = vi.fn(async (): Promise<string | null> => 'Untitled');
+
+  return {
+    client: { getSceneCollection, onCollectionChanging: changing.listen, onCollectionChanged: changed.listen, onInputRenamed: renamed.listen },
+    getSceneCollection,
+    startCollectionChange: (): void => changing.get()?.(),
+    finishCollectionChange: (): void => changed.get()?.(),
+    renameInput: (from: string, to: string): void => {
+      inventory()?.();
+      renamed.get()?.(from, to);
+    },
+  };
+};
+
 export const fakeObs = (initial: Mapping) => {
   const plugin = { mapping: initial };
   const close = listenerSlot<(code: number) => void>();
   const mappingChanged = listenerSlot<MappingChangedHandler>();
   const inventory = listenerSlot<() => void>();
+  const { client: collectionClient, ...collectionEvents } = fakeCollectionEvents(inventory.get);
   const listInputs = vi.fn(async (): Promise<string[]> => []);
   const listMappingSources = vi.fn(async () => ({ ok: true, sources: [{ name: 'Map', width: 1920, height: 1080 }] }) as VendorResult<{ sources: { name: string; width: number; height: number }[] }>);
   const setMapping = vi.fn(async (_n: string, m: Mapping, requestId?: string) => {
@@ -41,6 +60,7 @@ export const fakeObs = (initial: Mapping) => {
     onMappingChanged: mappingChanged.listen,
     onOverlayChanged: () => () => undefined,
     onInventoryChanged: inventory.listen,
+    ...collectionClient,
   };
   const connection: ObsConnection = { client, connect: async () => undefined, disconnect: async () => undefined, onClose: close.listen };
   return {
@@ -53,9 +73,44 @@ export const fakeObs = (initial: Mapping) => {
     listInputs,
     dropSocket: () => close.get()?.(1006),
     changeInventory: () => inventory.get()?.(),
+    ...collectionEvents,
     watchingInventory: () => inventory.get() !== null,
     emit: (m: Mapping, requestId: string | null = null) => mappingChanged.get()?.('Map', m, undefined, requestId),
   };
 };
 
 export type FakeObs = ReturnType<typeof fakeObs>;
+
+export type Collections = Record<string, Record<string, Mapping>>;
+
+/** Makes the fake answer per scene collection: unknown names fail like the plugin's GetMapping/SetMapping. */
+export const withCollections = (obs: FakeObs, collections: Collections, initial: string) => {
+  const state = { current: initial };
+  const sourcesOf = (): Record<string, Mapping> => collections[state.current] ?? {};
+  const missing = (name: string) => ({ ok: false, error: `source not found: ${name}` }) as const;
+
+  obs.getSceneCollection.mockImplementation(async () => state.current);
+  obs.listMappingSources.mockImplementation(async () => ({ ok: true, sources: Object.keys(sourcesOf()).map((name) => ({ name, width: 1920, height: 1080 })) }));
+  obs.getMapping.mockImplementation(async (name: string) => {
+    const found = sourcesOf()[name];
+    return found === undefined ? missing(name) : { ok: true, mapping: found, overlayEnabled: false };
+  });
+  obs.setMapping.mockImplementation(async (name: string, m: Mapping) => {
+    if (sourcesOf()[name] === undefined) return missing(name);
+    sourcesOf()[name] = m;
+    return { ok: true };
+  });
+
+  /** Switches without any event, as when it happens while the dock is disconnected. */
+  const moveTo = (name: string): void => {
+    state.current = name;
+  };
+
+  const switchTo = (name: string): void => {
+    obs.startCollectionChange();
+    moveTo(name);
+    obs.finishCollectionChange();
+  };
+
+  return { moveTo, switchTo };
+};

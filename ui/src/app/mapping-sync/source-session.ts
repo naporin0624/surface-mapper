@@ -151,6 +151,14 @@ const handOver = (p: Parts): Mapping | null => {
   return unsent;
 };
 
+/** Retires the session without sending anything, for a source that may no longer be the one it was; true when an edit was lost. */
+const abandon = (p: Parts): boolean => {
+  p.state.markClosed();
+  p.reloader.invalidate();
+  p.resync.dispose();
+  return handOver(p) !== null;
+};
+
 const followOverlay = (p: Parts, overlayEnabled: boolean | undefined): void => {
   if (overlayEnabled !== undefined) p.overlay.follow(overlayEnabled);
 };
@@ -190,7 +198,7 @@ export const createSourceSession = (d: SessionDeps) => {
     handOver: (): Mapping | null => handOver(p),
     /** Takes over an edit another session of this source had not delivered yet. */
     adopt: (mapping: Mapping): void => p.outbox.submit(mapping, false),
-    abandon: p.outbox.dispose,
+    abandon: (): boolean => abandon(p),
   };
 };
 
