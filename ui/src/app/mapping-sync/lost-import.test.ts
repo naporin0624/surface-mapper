@@ -177,6 +177,59 @@ describe('an import whose answer was lost with the connection', () => {
     expect(notices()).toEqual([]);
   });
 
+  it('does not put a displaced edit back over the import that displaced it when only a later one was lost', async () => {
+    const { outcome, swallowNext, startImport, drop, reconnect, notices, noAnswer, grid, sent, collections } = await importOverQueuedEdit();
+    collections.A.Map = copyOf(mapping(70));
+    swallowNext();
+    const second = startImport(80);
+    drop();
+    await reconnect();
+    expect(outcome.accepted).toBe(true);
+    expect(second.accepted).toBe(false);
+    expect(notices()).toEqual([noAnswer]);
+    expect(sent()).toEqual([20, 70, 80]);
+    expect(grid()).toBe(70);
+  });
+
+  it('gives back the edit made between an applied import and a lost one', async () => {
+    const { swallowNext, startImport, edit, drop, reconnect, grid, sent, collections } = await importOverQueuedEdit();
+    collections.A.Map = copyOf(mapping(70));
+    swallowNext();
+    edit(50);
+    swallowNext();
+    const second = startImport(80);
+    drop();
+    await reconnect();
+    expect(second.accepted).toBe(false);
+    expect(sent()).toEqual([20, 70, 50, 80, 50]);
+    expect(grid()).toBe(50);
+  });
+
+  it('fails when the connection drops after OBS changed scenes without answering', async () => {
+    const { obs, outcome, drop, notices, noAnswer, discarded } = await importOverQueuedEdit();
+    obs.startCollectionChange();
+    obs.finishCollectionChange();
+    await settle();
+    expect(outcome.accepted).toBeNull();
+    drop();
+    await settle();
+    expect(outcome.accepted).toBe(false);
+    expect(notices()).toEqual([discarded, noAnswer]);
+  });
+
+  it('tells why the check itself failed and tries again at the next reconnect', async () => {
+    const { obs, outcome, drop, reconnect, notices, noAnswer } = await importOverQueuedEdit();
+    drop();
+    obs.getMapping.mockResolvedValueOnce({ ok: false, error: 'no vendor', transport: true });
+    await reconnect();
+    expect(outcome.accepted).toBeNull();
+    expect(notices()).toEqual(['no vendor']);
+    drop();
+    await reconnect();
+    expect(outcome.accepted).toBe(false);
+    expect(notices()).toEqual(['no vendor', noAnswer]);
+  });
+
   it('does not put a displaced edit back over a newer import', async () => {
     const { obs, startImport, collections, grid } = await importOverQueuedEdit();
     const second = startImport(80);

@@ -136,12 +136,14 @@ export const confirmImportTargetAtom = atom(null, (get, set, target: ImportTarge
   return false;
 });
 
-/** Calls back when OBS returns from a lost connection with other scenes: nobody can tell any more how an import ended. */
+/** Calls back once the connection was lost and the scenes changed, in either order: nobody can tell any more how an import ended. */
 const onAnswerLost = (session: ObsSession, cb: () => void): (() => void) => {
   let dropped = false;
+  let switched = false;
   return session.subscribe((e) => {
-    if (e.type === 'connChanged' && e.conn.kind !== 'open') dropped = true;
-    if (e.type === 'collectionSwitched' && dropped) cb();
+    dropped = dropped || (e.type === 'connChanged' && e.conn.kind !== 'open');
+    switched = switched || e.type === 'collectionSwitched';
+    if (dropped && switched) cb();
   });
 };
 

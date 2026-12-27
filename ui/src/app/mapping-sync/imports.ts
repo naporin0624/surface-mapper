@@ -14,7 +14,7 @@ export type ImportsDeps = {
   fail: (message: string) => void;
 };
 
-type Waiting = { mapping: Mapping; resolve: (accepted: boolean) => void };
+type Waiting = { order: number; mapping: Mapping; resolve: (accepted: boolean) => void };
 
 /** What the plugin holds after a reconnect; a null copy says nothing about the imports, so nothing may be sent over it. */
 export type Verdict = { copy: Mapping | null; error: string };
@@ -34,32 +34,36 @@ const createWaitingList = () => {
   };
 };
 
-/** The newest edit the waiting imports took out of the outbox. */
+/** The newest edit the waiting imports took out of the outbox, and which import (by order) took it. */
 const createDisplaced = ({ state, restore }: Pick<ImportsDeps, 'state' | 'restore'>) => {
-  let edit: Mapping | null = null;
+  let held: { edit: Mapping; by: number } | null = null;
 
   const take = (): Mapping | null => {
-    const taken = edit;
-    edit = null;
-    return taken;
+    const edit = held?.edit ?? null;
+    held = null;
+    return edit;
   };
 
   return {
-    current: (): Mapping | null => edit,
-    put: (dropped: Mapping | null): void => {
-      edit = dropped ?? edit;
+    current: (): Mapping | null => held?.edit ?? null,
+    put: (edit: Mapping | null, by: number): void => {
+      if (edit !== null) held = { edit, by };
     },
     forget: (): boolean => take() !== null,
+    /** The plugin applied the import of this order, which supersedes every edit taken up to it. */
+    supersede: (applied: number): void => {
+      if (held !== null && held.by <= applied) held = null;
+    },
     /** An edit that is no longer shown was replaced meanwhile and must not come back. */
     giveBack: (): void => {
-      const taken = take();
-      if (taken !== null && state.unsent() === null && state.editor().mapping === taken) restore(taken);
+      const edit = take();
+      if (edit !== null && state.unsent() === null && state.editor().mapping === edit) restore(edit);
     },
   };
 };
 
-/** Asks what the plugin holds, since the answers may never come; null when the connection was lost again. */
-const createCheck = ({ client, source, state }: Pick<ImportsDeps, 'client' | 'source' | 'state'>) => {
+/** Asks what the plugin holds, since the answers may never come; null leaves them to the next reconnect. */
+const createCheck = ({ client, source, state, fail }: Pick<ImportsDeps, 'client' | 'source' | 'state' | 'fail'>) => {
   let token = 0;
 
   const invalidate = (): void => {
@@ -71,8 +75,11 @@ const createCheck = ({ client, source, state }: Pick<ImportsDeps, 'client' | 'so
     const mine = token;
     if (state.unsent() !== null) return { copy: null, error: EMPTY_RESPONSE };
     const r = await client.getMapping(source);
-    if (mine !== token || !state.online() || (!r.ok && r.transport === true)) return null;
-    return r.ok ? { copy: r.mapping, error: EMPTY_RESPONSE } : { copy: null, error: r.error };
+    if (mine !== token || !state.online()) return null;
+    if (r.ok) return { copy: r.mapping, error: EMPTY_RESPONSE };
+    if (r.transport !== true) return { copy: null, error: r.error };
+    fail(r.error);
+    return null;
   };
 
   return { run, invalidate };
@@ -84,30 +91,55 @@ const appliedCount = (waiting: readonly Waiting[], copy: Mapping | null): number
   return waiting.findLastIndex((w) => canonicalJson(w.mapping) === held) + 1;
 };
 
+type SettlementDeps = Pick<ImportsDeps, 'fail' | 'onSettled'> & { waiting: ReturnType<typeof createWaitingList>; displaced: ReturnType<typeof createDisplaced> };
+
+/** Ends waiting imports, and decides what becomes of the edit they displaced. */
+const createSettlement = ({ waiting, displaced, fail, onSettled }: SettlementDeps) => {
+  const accept = (applied: readonly Waiting[]): void => {
+    waiting.finish(applied, true);
+    applied.forEach((w) => displaced.supersede(w.order));
+  };
+
+  const refuse = (lost: readonly Waiting[], error: string): void => {
+    waiting.finish(lost, false);
+    if (lost.length > 0) fail(error);
+  };
+
+  /** An edit goes back only when no import is left that it could overwrite. */
+  const settle = (restorable: boolean): void => {
+    if (waiting.all().length === 0) {
+      if (restorable) displaced.giveBack();
+      else displaced.forget();
+    }
+    onSettled();
+  };
+
+  return { accept, refuse, settle };
+};
+
 /** Direct writes to the plugin; each is settled by its answer or, when that was lost, by the check after a reconnect. */
 export const createImports = (d: ImportsDeps) => {
   const waiting = createWaitingList();
   const displaced = createDisplaced(d);
   const check = createCheck(d);
+  const { accept, refuse, settle } = createSettlement({ ...d, waiting, displaced });
 
-  const settle = (restorable: boolean): void => {
-    if (waiting.all().length === 0 && restorable) displaced.giveBack();
-    if (waiting.all().length === 0) displaced.forget();
-    d.onSettled();
-  };
+  let order = 0;
 
   const deliver = async (w: Waiting): Promise<void> => {
     const r = await d.client.setMapping(d.source, w.mapping);
     if (!waiting.all().includes(w)) return;
-    waiting.finish([w], r.ok);
-    if (!r.ok) d.fail(r.error);
-    settle(!r.ok);
+    if (r.ok) accept([w]);
+    else refuse([w], r.error);
+    settle(true);
   };
 
   const send = (mapping: Mapping, dropped: Mapping | null): Promise<boolean> => {
-    displaced.put(dropped);
+    order = order + 1;
+    const mine = order;
+    displaced.put(dropped, mine);
     return new Promise((resolve) => {
-      const w = { mapping, resolve };
+      const w = { order: mine, mapping, resolve };
       waiting.add(w);
       void deliver(w);
     });
@@ -117,11 +149,9 @@ export const createImports = (d: ImportsDeps) => {
     const all = waiting.all();
     if (all.length === 0) return;
     const applied = appliedCount(all, copy);
-    const lost = all.slice(applied);
-    waiting.finish(all.slice(0, applied), true);
-    waiting.finish(lost, false);
-    if (lost.length > 0) d.fail(error);
-    settle(copy !== null && lost.length > 0);
+    accept(all.slice(0, applied));
+    refuse(all.slice(applied), error);
+    settle(copy !== null);
   };
 
   return {
