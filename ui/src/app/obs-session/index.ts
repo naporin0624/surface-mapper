@@ -20,6 +20,8 @@ export type ObsSessionState = {
   sourcesError: string | null;
   inputs: readonly string[];
   selectedSource: string | null;
+  /** Where the lists came from; settings.url may already name the next OBS, and a null collection could not be named. */
+  origin: { url: string; collection: string | null } | null;
   /** From a lost connection or a collection change until a list arrives: loads and writes wait. */
   paused: boolean;
   /** Bumped whenever a pause ends: loads made before it are stale. */
@@ -55,6 +57,7 @@ const initialState = (): ObsSessionState => ({
   sourcesError: null,
   inputs: [],
   selectedSource: null,
+  origin: null,
   paused: false,
   resumes: 0,
   generation: 0,
