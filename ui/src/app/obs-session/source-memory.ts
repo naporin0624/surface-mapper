@@ -28,4 +28,11 @@ export const createSourceMemory = (storage: Storage) => ({
     if (collection === null) return;
     storage.write(STORAGE_KEYS.sources, JSON.stringify(Object.fromEntries([...readNames(storage), [collection, name]])));
   },
+  /** The collection was renamed: whatever `to` remembered belonged to an earlier collection of that name. */
+  move: (from: string, to: string): void => {
+    const names = readNames(storage);
+    const moved = names.get(from);
+    const others = [...names].filter(([collection]) => collection !== from && collection !== to);
+    storage.write(STORAGE_KEYS.sources, JSON.stringify(Object.fromEntries(moved === undefined ? others : [...others, [to, moved]])));
+  },
 });

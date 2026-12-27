@@ -59,14 +59,14 @@ export const createChangeGate = ({ store, events, catalog, selection, setTimer, 
     start: (): void => {
       changedSinceConnect = true;
       clock.begin();
-      selection.announceSwitch();
+      selection.collection.begin();
       catalog.invalidate();
       pause();
     },
     finish: (): void => {
       changedSinceConnect = true;
       clock.end();
-      selection.announceSwitch();
+      selection.collection.announce();
       pause();
     },
     /** The next connection starts clean; answers from this one are stale. */
@@ -74,7 +74,7 @@ export const createChangeGate = ({ store, events, catalog, selection, setTimer, 
       changedSinceConnect = false;
       clock.end();
       catalog.invalidate();
-      selection.interrupt();
+      selection.collection.interrupt();
       store.patch({ paused: true });
     },
     /** The user's reload also gets out of a change that never reported its end. */

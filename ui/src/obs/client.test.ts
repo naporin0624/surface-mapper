@@ -201,6 +201,18 @@ describe('obs client', () => {
     expect(await client.getSceneCollection()).toBeNull();
   });
 
+  it('listSceneCollections returns every collection name, or null when they cannot be read', async () => {
+    const f = fakeSocket();
+    const client = createClient(f.socket);
+    f.call.mockResolvedValueOnce({ currentSceneCollectionName: 'Live', sceneCollections: ['Live', 'Talk'] });
+    expect(await client.listSceneCollections?.()).toEqual(['Live', 'Talk']);
+    f.call.mockResolvedValueOnce({ currentSceneCollectionName: 'Live' });
+    expect(await client.listSceneCollections?.()).toBeNull();
+    f.call.mockRejectedValueOnce(new Error('not ready'));
+    vi.spyOn(console, 'warn').mockImplementationOnce(() => undefined);
+    expect(await client.listSceneCollections?.()).toBeNull();
+  });
+
   it.each([
     ['onCollectionChanging', 'CurrentSceneCollectionChanging'],
     ['onCollectionChanged', 'CurrentSceneCollectionChanged'],
