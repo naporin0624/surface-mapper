@@ -1,19 +1,22 @@
 import { createStore } from 'jotai';
 import { describe, expect, it, vi } from 'vitest';
+import { canShowImage } from '../../underlay/can-show-image';
 import { createMemoryUnderlayStore } from '../../underlay/memory-store';
 import type { UnderlayKey, UnderlayStore } from '../../underlay/store';
 import { shownNotices } from '../../test/notices';
-import { chooseUnderlayAtom, commitUnderlayOpacityAtom, loadUnderlayAtom, removeUnderlayAtom, setUnderlayOpacityAtom, toggleUnderlayAtom, underlayAtom, underlayDepsAtom } from '.';
+import { chooseUnderlayAtom, commitUnderlayOpacityAtom, loadUnderlayAtom, removeUnderlayAtom, setUnderlayOpacityAtom, toggleUnderlayAtom, underlayAtom, underlayDepsAtom, type UnderlayDeps } from '.';
 
 const keyOf = (source: string, collection: string | null = 'Main'): UnderlayKey => ({ url: 'ws://one', collection, source });
 
 const png = (name = 'a.png'): File => new File(['x'], name, { type: 'image/png' });
 
-const build = (store: UnderlayStore = createMemoryUnderlayStore()) => {
+const textFile = (): File => new File(['not an image'], 'a.png', { type: 'image/png' });
+
+const build = (store: UnderlayStore = createMemoryUnderlayStore(), canShow: UnderlayDeps['canShow'] = async () => true) => {
   const createUrl = vi.fn((): string => `blob:${String(createUrl.mock.calls.length)}`);
   const revokeUrl = vi.fn();
   const jotai = createStore();
-  jotai.set(underlayDepsAtom, { store, createUrl, revokeUrl });
+  jotai.set(underlayDepsAtom, { store, canShow, createUrl, revokeUrl });
   return { jotai, store, createUrl, revokeUrl };
 };
 
@@ -223,6 +226,7 @@ describe('underlay atoms when things fail', () => {
       get store(): UnderlayStore {
         throw new ReferenceError('indexedDB is not defined');
       },
+      canShow: async () => true,
       createUrl: () => 'blob:1',
       revokeUrl: () => undefined,
     });
@@ -230,4 +234,125 @@ describe('underlay atoms when things fail', () => {
     expect(jotai.get(underlayAtom)).toMatchObject({ kind: 'image' });
     expect(shownNotices(jotai)[0]).toMatch(/下地画像を保存できませんでした/);
   });
+});
+
+describe('choosing a file that is not an image', () => {
+  it('stores nothing and tells why', async () => {
+    const { jotai, store, createUrl } = build(undefined, async () => false);
+    await jotai.set(chooseUnderlayAtom, keyOf('Map'), textFile());
+    expect(shownNotices(jotai)[0]).toMatch(/画像として読み込めない/);
+    expect(await store.load(keyOf('Map'))).toBeNull();
+    expect(createUrl).not.toHaveBeenCalled();
+  });
+
+  it('keeps the image and settings already there', async () => {
+    const good = png();
+    const { jotai, store, revokeUrl } = build(undefined, async (blob) => blob === good);
+    await jotai.set(chooseUnderlayAtom, keyOf('Map'), good);
+    await jotai.set(commitUnderlayOpacityAtom, 0.25);
+    await jotai.set(chooseUnderlayAtom, keyOf('Map'), textFile());
+    expect(jotai.get(underlayAtom)).toMatchObject({ kind: 'image', url: 'blob:1', opacity: 0.25 });
+    expect(revokeUrl).not.toHaveBeenCalled();
+    expect(await store.load(keyOf('Map'))).toMatchObject({ blob: good, opacity: 0.25 });
+  });
+
+  it('does not cancel the stored image still loading', async () => {
+    const memory = createMemoryUnderlayStore();
+    await memory.saveImage(keyOf('Map'), { blob: new Blob(['old']), visible: true, opacity: 0.1 });
+    const gate = Promise.withResolvers<void>();
+    const load: UnderlayStore['load'] = async (key) => {
+      await gate.promise;
+      return memory.load(key);
+    };
+    const { jotai } = build({ ...memory, load }, async () => false);
+    const loading = jotai.set(loadUnderlayAtom, keyOf('Map'));
+    await jotai.set(chooseUnderlayAtom, keyOf('Map'), textFile());
+    gate.resolve();
+    await loading;
+    expect(jotai.get(underlayAtom)).toMatchObject({ kind: 'image', opacity: 0.1 });
+  });
+
+  it('treats a failing check as an unreadable file', async () => {
+    const { jotai, store } = build(undefined, async () => {
+      throw new Error('check');
+    });
+    await jotai.set(chooseUnderlayAtom, keyOf('Map'), textFile());
+    expect(shownNotices(jotai)[0]).toMatch(/画像として読み込めない/);
+    expect(await store.load(keyOf('Map'))).toBeNull();
+  });
+});
+
+describe('while a chosen file is being checked', () => {
+  const slowCheck = () => {
+    const slow = png('slow.png');
+    const gate = Promise.withResolvers<void>();
+    const canShow = async (blob: Blob): Promise<boolean> => {
+      if (blob === slow) await gate.promise;
+      return true;
+    };
+    return { ...build(undefined, canShow), slow, release: () => gate.resolve() };
+  };
+
+  it('switching the source stores the file for its own source without showing it', async () => {
+    const { jotai, store, slow, release } = slowCheck();
+    await jotai.set(loadUnderlayAtom, keyOf('A'));
+    const choosing = jotai.set(chooseUnderlayAtom, keyOf('A'), slow);
+    await jotai.set(loadUnderlayAtom, keyOf('B'));
+    release();
+    await choosing;
+    expect(jotai.get(underlayAtom)).toEqual({ kind: 'none', key: keyOf('B') });
+    expect((await store.load(keyOf('A')))?.blob).toBe(slow);
+  });
+
+  it('a file chosen later wins', async () => {
+    const { jotai, store, slow, release } = slowCheck();
+    const later = png('later.png');
+    const choosing = jotai.set(chooseUnderlayAtom, keyOf('A'), slow);
+    await jotai.set(chooseUnderlayAtom, keyOf('A'), later);
+    release();
+    await choosing;
+    expect(jotai.get(underlayAtom)).toMatchObject({ kind: 'image', blob: later });
+    expect((await store.load(keyOf('A')))?.blob).toBe(later);
+  });
+
+  it('removing the underlay drops the file', async () => {
+    const { jotai, store, slow, release } = slowCheck();
+    await jotai.set(chooseUnderlayAtom, keyOf('A'), png());
+    const choosing = jotai.set(chooseUnderlayAtom, keyOf('A'), slow);
+    await jotai.set(removeUnderlayAtom);
+    release();
+    await choosing;
+    expect(jotai.get(underlayAtom)).toEqual({ kind: 'none', key: keyOf('A') });
+    expect(await store.load(keyOf('A'))).toBeNull();
+  });
+
+  it('removing the underlay drops the file even after another source is edited', async () => {
+    const { jotai, store, slow, release } = slowCheck();
+    await jotai.set(loadUnderlayAtom, keyOf('A'));
+    const choosing = jotai.set(chooseUnderlayAtom, keyOf('A'), slow);
+    await jotai.set(removeUnderlayAtom);
+    await jotai.set(loadUnderlayAtom, keyOf('B'));
+    await jotai.set(chooseUnderlayAtom, keyOf('B'), png());
+    release();
+    await choosing;
+    expect(await store.load(keyOf('A'))).toBeNull();
+  });
+
+  it('an unreadable file chosen later does not drop the file', async () => {
+    const slow = png('slow.png');
+    const gate = Promise.withResolvers<void>();
+    const { jotai } = build(undefined, async (blob) => {
+      if (blob === slow) await gate.promise;
+      return blob === slow;
+    });
+    const choosing = jotai.set(chooseUnderlayAtom, keyOf('A'), slow);
+    await jotai.set(chooseUnderlayAtom, keyOf('A'), textFile());
+    gate.resolve();
+    await choosing;
+    expect(jotai.get(underlayAtom)).toMatchObject({ kind: 'image', blob: slow });
+  });
+});
+
+it('checks files with the real image check by default', () => {
+  expect(createStore().get(underlayDepsAtom).canShow).toBe(canShowImage);
 });

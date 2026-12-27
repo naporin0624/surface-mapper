@@ -27,7 +27,7 @@ const renderEditor = async (underlayStore: UnderlayStore = createMemoryUnderlayS
   const { store } = buildStore(obs);
   const createUrl = vi.fn((): string => `blob:${String(createUrl.mock.calls.length)}`);
   const revokeUrl = vi.fn();
-  store.set(underlayDepsAtom, { store: underlayStore, createUrl, revokeUrl });
+  store.set(underlayDepsAtom, { store: underlayStore, canShow: async () => true, createUrl, revokeUrl });
   const tree = (
     <Provider store={store}>
       <Mounted />
