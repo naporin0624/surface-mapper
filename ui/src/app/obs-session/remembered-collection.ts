@@ -23,6 +23,7 @@ export const createRememberedCollection = ({ storage, store }: RememberedCollect
     recall: (): string | null => memory.recall(tracker.current()),
     remember: (name: string): void => memory.remember(tracker.current(), name),
     isRenaming: (listing: Listing): boolean => tracker.isRenaming(sightingOf(listing)),
+    isSwitch: (listing: Listing): boolean => tracker.isSwitch(sightingOf(listing), hasSelected(listing)),
     /** Why the list counts as another collection's; null when it does not. */
     follow: (listing: Listing): SwitchReason | null => {
       const move = tracker.observe(sightingOf(listing), hasSelected(listing));

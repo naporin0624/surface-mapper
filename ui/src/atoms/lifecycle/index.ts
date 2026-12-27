@@ -1,7 +1,16 @@
 import { atom, type Getter, type Setter } from 'jotai';
 import type { MappingSync, MappingSyncEvent } from '../../app/mapping-sync';
 import type { ObsSession, ObsSessionEvent, SwitchReason } from '../../app/obs-session';
-import { DISCARDED_ORIGIN_CHANGED, DISCARDED_RECREATED, DISCARDED_REMOVED, DISCARDED_SWITCHED, DISCARDED_UNCONFIRMED, IMPORT_CHECKING, IMPORT_DISCONNECTED } from '../../i18n/localize-error';
+import {
+  DISCARDED_ORIGIN_CHANGED,
+  DISCARDED_RECREATED,
+  DISCARDED_REMOVED,
+  DISCARDED_SWITCHED,
+  DISCARDED_UNCONFIRMED,
+  DISCARDED_UNIDENTIFIED,
+  IMPORT_CHECKING,
+  IMPORT_DISCONNECTED,
+} from '../../i18n/localize-error';
 import { instancesAtom } from '../instances';
 import { activateUnopenedMappingAtom } from '../mapping';
 import { reportErrorAtom } from '../toast';
@@ -58,15 +67,15 @@ const followSession =
         return reportDiscarded(set, sync.abandonAll(), switchText(e.reason));
       case 'sourcesRecreated':
         return reportDiscarded(set, sync.abandonReplaced(e.names), DISCARDED_RECREATED);
+      case 'sourcesUnconfirmed':
+        return reportDiscarded(set, sync.abandonUnsent(), DISCARDED_UNIDENTIFIED);
       case 'sourceRenamed':
         return sync.renameSource(e.from, e.to);
       case 'selectedSourceChanged':
         return closeUnselected(sync, e.source);
       case 'listSettled':
         return resume(session, sync, set, e);
-      case 'paused':
-      case 'sourcesChanged':
-      case 'inputsChanged':
+      default:
         return;
     }
   };

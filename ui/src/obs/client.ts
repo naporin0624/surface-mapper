@@ -37,8 +37,8 @@ export interface ObsClient {
   getSceneCollection(): Promise<string | null>;
   /** Every scene collection; null, or no such method, when they cannot be listed. */
   listSceneCollections?(): Promise<string[] | null>;
-  /** The OBS uuid of every Mapping source by name; null, or no such method, when they cannot be told. */
-  listMappingUuids?(): Promise<ReadonlyMap<string, string> | null>;
+  /** The OBS uuid of every Mapping source by name; null, or no such method, when this OBS names none. */
+  listMappingUuids?(): Promise<ReadonlyMap<string, string> | null | 'failed'>;
   /** From here until onCollectionChanged the input lists are partial. */
   onCollectionChanging(cb: () => void): () => void;
   onCollectionChanged(cb: () => void): () => void;
@@ -112,14 +112,14 @@ const listInputNames = async (obs: ObsSocket): Promise<string[]> => {
 };
 
 /** obs-websocket names no uuid before 5.4. */
-const mappingUuids = async (obs: ObsSocket): Promise<ReadonlyMap<string, string> | null> => {
+const mappingUuids = async (obs: ObsSocket): Promise<ReadonlyMap<string, string> | null | 'failed'> => {
   try {
     const { inputs } = await obs.call('GetInputList', { inputKind: MAPPING_INPUT_KIND });
     const pairs = inputs.flatMap(({ inputName, inputUuid }): [string, string][] => (typeof inputName === 'string' && typeof inputUuid === 'string' ? [[inputName, inputUuid]] : []));
     return pairs.length === inputs.length ? new Map(pairs) : null;
   } catch (e) {
     console.warn('GetInputList failed', e);
-    return null;
+    return 'failed';
   }
 };
 

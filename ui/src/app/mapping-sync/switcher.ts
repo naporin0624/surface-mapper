@@ -133,6 +133,18 @@ const createRemoval =
     return abandonReplaced([...(active === null ? [] : [active.source()]), ...draining.sources()].filter(isGone));
   };
 
+/** abandonReplaced() for the open and draining sources that hold an unsent edit; an overlay turned on here may still be theirs. */
+const createUnsentRemoval =
+  ({ slot, draining, claims }: Omit<OpenerParts, 'isOnline'>, abandonReplaced: ReturnType<typeof createReplacement>) =>
+  (): boolean => {
+    const active = slot.current();
+    const holding = active?.holdsEdit() === true ? active : null;
+    const claimed = holding?.ownsOverlay() === true;
+    const dropped = abandonReplaced([...(holding === null ? [] : [holding.source()]), ...draining.holdingEdit()]);
+    if (holding !== null && claimed) claims.keep(holding.source());
+    return dropped;
+  };
+
 /** Owns the active source session, the old ones still delivering their last edit, and the online flag. */
 export const createSwitcher = (d: SwitcherDeps) => {
   const slot = createActiveSlot();
@@ -185,6 +197,7 @@ export const createSwitcher = (d: SwitcherDeps) => {
     abandonAll,
     abandonReplaced,
     abandonRemoved: createRemoval({ slot, draining }, abandonReplaced),
+    abandonUnsent: createUnsentRemoval({ slot, draining, claims }, abandonReplaced),
     renameSource,
     overlayChanged,
     goOffline: connectivity.goOffline,
