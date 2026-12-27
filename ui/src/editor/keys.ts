@@ -23,14 +23,17 @@ const commandAction = (key: string, shift: boolean): UiAction | null => {
   }
 };
 
+const nudgeAction = ([x, y]: readonly [number, number], { shiftKey, repeat }: KeyInput): UiAction => {
+  const step = shiftKey ? NUDGE_LARGE : NUDGE_SMALL;
+  const nudge = { type: 'nudge', dx: x * step, dy: y * step } as const;
+  return repeat === true ? { ...nudge, repeat: true } : nudge;
+};
+
 /** Maps a keydown on the Stage to an editor action; null when the key is not a shortcut. */
 export const keyAction = (e: KeyInput): UiAction | null => {
   if (e.metaKey || e.ctrlKey) return e.repeat === true && e.key.toLowerCase() === 'g' ? null : commandAction(e.key, e.shiftKey);
   const arrow = ARROWS[e.key];
-  if (arrow !== undefined) {
-    const step = e.shiftKey ? NUDGE_LARGE : NUDGE_SMALL;
-    return { type: 'nudge', dx: arrow[0] * step, dy: arrow[1] * step };
-  }
+  if (arrow !== undefined) return nudgeAction(arrow, e);
   if (e.key === 'Escape') return { type: 'exitShapeEdit' };
   return e.key === 'Delete' || e.key === 'Backspace' ? { type: 'removeSelected' } : null;
 };

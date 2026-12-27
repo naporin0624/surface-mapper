@@ -14,6 +14,9 @@ export type InFlightEntry = { requestId: string; json: string };
 /** Editor-only mode (never part of Mapping): which masked surface, and which vertex, is being edited. */
 export type ShapeEdit = { surfaceId: string; vertex: number | null };
 
+/** What the last nudge left behind; a key repeat extends its undo step only while both are still current. */
+export type NudgeRun = { mapping: Mapping; selection: Selection };
+
 export type EditorState = {
   mapping: Mapping;
   selection: Selection;
@@ -26,6 +29,7 @@ export type EditorState = {
   /** A foreign remote replaced local while own sends were in flight: the plugin may hold something else. */
   needsResync: boolean;
   shapeEdit: ShapeEdit | null;
+  nudgeRun: NudgeRun | null;
 };
 
 export const emptySelection = (): Selection => ({ surfaceIds: [], groupIds: [], corner: null });
@@ -56,4 +60,5 @@ export const initialEditorState = (mapping: Mapping): EditorState => ({
   pendingRemote: null,
   needsResync: false,
   shapeEdit: null,
+  nudgeRun: null,
 });
