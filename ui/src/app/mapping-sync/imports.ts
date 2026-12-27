@@ -51,6 +51,9 @@ const createDisplaced = ({ state, restore }: Pick<ImportsDeps, 'state' | 'restor
       if (edit !== null) held = { edit, by };
     },
     forget: (): boolean => take() !== null,
+    replace: (update: (edit: Mapping) => Mapping): void => {
+      if (held !== null) held = { ...held, edit: update(held.edit) };
+    },
     /** The plugin applied the import of this order, which supersedes every edit taken up to it. */
     supersede: (applied: number): void => {
       if (held !== null && held.by <= applied) held = null;
@@ -205,6 +208,7 @@ export const createImports = (d: ImportsDeps) => {
     pending: (): boolean => waiting.all().length > 0,
     displaced: displaced.current,
     forgetDisplaced: displaced.forget,
+    replaceDisplaced: displaced.replace,
     /** Stops a running check, as the source may no longer be the one it was; true when a displaced edit was lost. */
     abandon: (): boolean => {
       check.invalidate();

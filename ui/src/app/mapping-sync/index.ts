@@ -158,6 +158,8 @@ export const createMappingSync = (deps: MappingSyncDeps) => {
     close: live(switcher.close),
     /** The source goes on under a new name; whatever had that name before must have been abandoned. */
     renameSource: live(switcher.renameSource),
+    /** An input was renamed: surfaces that show it follow, in the history and in edits not delivered yet too. */
+    renameInput: live(switcher.renameInput),
     /** Tells later whether the session open now still is, under whatever name. */
     trackOpen: switcher.trackOpen,
     ...createAbandons(switcher, () => disposed),

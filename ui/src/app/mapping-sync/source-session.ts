@@ -4,6 +4,7 @@ import type { Action } from '../../editor/reducer';
 import { canonicalJson, type EditorState } from '../../editor/state';
 import { createDispatcher } from './dispatcher';
 import { createImports, type Verdict } from './imports';
+import { createInputRename } from './input-rename';
 import { createOutbox } from './outbox';
 import { createOverlayControl } from './overlay';
 import { createReloader } from './reloader';
@@ -32,7 +33,7 @@ export type SessionDeps = {
   onDrained: () => void;
 };
 
-const PLUGIN_ACTIONS: ReadonlySet<Action['type']> = new Set(['load', 'remote', 'resynced', 'staleEcho', 'sent']);
+const PLUGIN_ACTIONS: ReadonlySet<Action['type']> = new Set(['load', 'remote', 'resynced', 'staleEcho', 'sent', 'inputRenamed']);
 
 const selectionChanged = (a: EditorState, b: EditorState): boolean =>
   a.selection.surfaceIds !== b.selection.surfaceIds || a.selection.groupIds !== b.selection.groupIds || a.selection.corner !== b.selection.corner;
@@ -250,6 +251,8 @@ export const createSourceSession = (d: SessionDeps) => {
   return {
     source: p.source.current,
     rename: (from: string, to: string): boolean => rename(p, from, to),
+    /** An input that the mapping may show was renamed, whatever this source itself is called. */
+    renameInput: createInputRename({ ...p, dispatch: p.applyPlugin }),
     getEditor: p.state.editor,
     getOverlayEnabled: p.overlay.enabled,
     dispatch: p.applyPlugin,

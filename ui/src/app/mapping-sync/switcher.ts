@@ -145,6 +145,20 @@ const createUnsentRemoval =
     return dropped;
   };
 
+const createRenames = ({ slot, draining, claims }: Omit<OpenerParts, 'isOnline'>, emit: SwitcherDeps['emit']) => ({
+  /** The sessions go on under the new name, with everything they hold. */
+  renameSource: (from: string, to: string): void => {
+    claims.sourceRenamed(from, to);
+    draining.each((s) => s.rename(from, to));
+    if (slot.current()?.rename(from, to) === true) emit({ type: 'sourceChanged', source: to });
+  },
+  /** Any input, which the open mapping or an edit still to be delivered may show. */
+  renameInput: (from: string, to: string): void => {
+    draining.each((s) => s.renameInput(from, to));
+    slot.current()?.renameInput(from, to);
+  },
+});
+
 /** Owns the active source session, the old ones still delivering their last edit, and the online flag. */
 export const createSwitcher = (d: SwitcherDeps) => {
   const slot = createActiveSlot();
@@ -167,13 +181,6 @@ export const createSwitcher = (d: SwitcherDeps) => {
   };
 
   const abandonReplaced = createReplacement({ slot, draining, claims }, d.emit);
-
-  /** The sessions go on under the new name, with everything they hold. */
-  const renameSource = (from: string, to: string): void => {
-    claims.sourceRenamed(from, to);
-    draining.each((s) => s.rename(from, to));
-    if (slot.current()?.rename(from, to) === true) d.emit({ type: 'sourceChanged', source: to });
-  };
 
   /** An overlay turned off elsewhere is no longer this dock's, even with no session open under its name. */
   const overlayChanged = (source: string, enabled: boolean): void => {
@@ -198,7 +205,7 @@ export const createSwitcher = (d: SwitcherDeps) => {
     abandonReplaced,
     abandonRemoved: createRemoval({ slot, draining }, abandonReplaced),
     abandonUnsent: createUnsentRemoval({ slot, draining, claims }, abandonReplaced),
-    renameSource,
+    ...createRenames({ slot, draining, claims }, d.emit),
     overlayChanged,
     goOffline: connectivity.goOffline,
     reconnect: connectivity.reconnect,
