@@ -57,7 +57,7 @@ export const CornerFields = ({ surface, selection, shapeEdit, dispatch }: Props)
     dispatch({ type: 'select', selection: { ...selection, corner: next === null ? null : { surfaceId: surface.id, index: next } } });
   };
   return (
-    <div>
+    <div role="group" aria-label={t.cornerLabel}>
       <div className={cornerCls}>
         <FieldRow label={t.cornerLabel} labelPlacement="side" labelElement="span">
           <div className={`${fitCls} ${wrapCls}`}>

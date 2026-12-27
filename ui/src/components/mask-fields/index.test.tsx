@@ -345,3 +345,18 @@ describe('MaskFields shape by keyboard', () => {
     expect(dispatch.mock.calls).toEqual([[{ type: 'setMask', surfaceId: 'a', mask: initialMask('ellipse') }]]);
   });
 });
+
+describe('MaskFields section', () => {
+  const section = () => within(screen.getByRole('group', { name: '形' }));
+
+  it('names the group that holds the kind, the edit button and the vertex fields', () => {
+    mount(polygon, { surfaceId: 'a', vertex: 1 });
+    expect(section().getAllByRole('radio')).toHaveLength(3);
+    expect(section().getByRole('button', { name: '編集を終える' })).toBeTruthy();
+    expect(section().getByRole('group', { name: '頂点 2' })).toBeTruthy();
+  });
+  it('holds the ellipse fields too', () => {
+    mount(ellipse);
+    expect(section().getByRole('group', { name: '円' })).toBeTruthy();
+  });
+});
