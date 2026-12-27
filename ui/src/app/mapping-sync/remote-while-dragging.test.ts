@@ -5,6 +5,7 @@ import { fakeObs } from '../../test/fake-obs';
 import { buildStore, settle } from '../../test/store-harness';
 
 const QUIET_MS = 3000;
+const RETRY_MS = 5000;
 
 /** The real wiring with `Map` open and surface `a` pressed on the stage. */
 const pressed = async () => {
@@ -83,5 +84,50 @@ describe('a foreign change while a surface is pressed', () => {
     release();
     await settle(QUIET_MS);
     expect(editor()?.mapping).toEqual(obs.plugin.mapping);
+  });
+});
+
+describe('a reconnect while a surface is dragged', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  const movedThenDropped = async () => {
+    const made = await pressed();
+    made.move(5);
+    await settle(100);
+    made.obs.dropSocket();
+    return made;
+  };
+
+  it('ends the drag when it loads another mapping, so later moves send nothing', async () => {
+    const { obs, editor, move, release } = await movedThenDropped();
+    const changed = mapOf(surf('a', 300, 0));
+    obs.plugin.mapping = changed;
+    await settle(RETRY_MS);
+    expect(editor()).toMatchObject({ dragging: false, mapping: changed });
+    obs.setMapping.mockClear();
+    move(5);
+    await settle(100);
+    release();
+    await settle(QUIET_MS);
+    expect(obs.setMapping).not.toHaveBeenCalled();
+    expect(editor()?.mapping).toEqual(changed);
+    expect(editor()?.past).toEqual([]);
+  });
+
+  it('lets the drag go on as one undo step when the mapping stayed the same', async () => {
+    const { obs, editor, move, release } = await movedThenDropped();
+    await settle(RETRY_MS);
+    expect(editor()?.dragging).toBe(true);
+    move(5);
+    release();
+    await settle(QUIET_MS);
+    expect(obs.plugin.mapping.surfaces[0]?.corners[0]).toEqual([10, 0]);
+    expect(editor()?.mapping).toEqual(obs.plugin.mapping);
+    expect(editor()?.past.map((m) => m.surfaces[0]?.corners[0])).toEqual([[0, 0]]);
   });
 });

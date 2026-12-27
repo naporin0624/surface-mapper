@@ -88,6 +88,9 @@ const DRAG_BLOCKED: ReadonlySet<Action['type']> = new Set([
   'exitShapeEdit',
 ]);
 
+/** The moves of a drag: those still coming after a load ended it are ignored. */
+const DRAG_ONLY: ReadonlySet<Action['type']> = new Set(['dragCorner', 'dragSurface', 'dragItems', 'dragMask']);
+
 // ---- helpers -------------------------------------------------------------
 
 const withSurfaces = (m: Mapping, surfaces: readonly Surface[]): Mapping => ({ ...m, surfaces });
@@ -401,4 +404,6 @@ const handlers: Handlers = {
 
 const handle = (s: EditorState, a: Action): EditorState => (handlers[a.type] as (s: EditorState, a: Action) => EditorState)(s, a);
 
-export const reducer = (s: EditorState, a: Action): EditorState => (s.dragging && DRAG_BLOCKED.has(a.type) ? s : pruneShapeEdit(handle(s, a)));
+const isIgnored = (s: EditorState, a: Action): boolean => (s.dragging ? DRAG_BLOCKED : DRAG_ONLY).has(a.type);
+
+export const reducer = (s: EditorState, a: Action): EditorState => (isIgnored(s, a) ? s : pruneShapeEdit(handle(s, a)));
