@@ -1,7 +1,8 @@
 import { jaNaming } from '../test/naming';
 import { describe, expect, it } from 'vitest';
 import { gn, groupOf, mapOf, sn, surf } from '../geometry/fixtures';
-import type { LayerNode, Mapping, Mask, Point } from '../model/mapping';
+import { boundsOf, type Bounds } from '../geometry/rect';
+import type { LayerNode, Mapping, Mask, Point, Surface } from '../model/mapping';
 import { validateTree } from '../model/validate-tree';
 import { reducer, type Action } from './reducer';
 import { canonicalJson, initialEditorState, type EditorState } from './state';
@@ -77,7 +78,7 @@ describe('edits', () => {
     const n = base();
     expect(reducer(n, { type: 'nudge', dx: 1, dy: 1 })).toBe(n);
   });
-  it('setBounds makes the surface that rectangle', () => {
+  it('setBounds moves and resizes a rectangle to those bounds', () => {
     const s = run(base(), { type: 'setBounds', surfaceId: 'a', bounds: { x: 5, y: 6, width: 7, height: 8 } });
     expect(s.mapping.surfaces[0]?.corners).toEqual([
       [5, 6],
@@ -85,6 +86,76 @@ describe('edits', () => {
       [12, 14],
       [5, 14],
     ]);
+  });
+  describe('setBounds on a corner-corrected surface', () => {
+    const corrected: Surface = {
+      ...surf('a', 0, 0),
+      corners: [
+        [320, 290],
+        [800, 200],
+        [800, 700],
+        [200, 700],
+      ],
+    };
+    const start = () => initialEditorState(mk(corrected));
+    const edit = (s: EditorState, patch: Partial<Bounds>): EditorState => reducer(s, { type: 'setBounds', surfaceId: 'a', bounds: { ...boundsOf(s.mapping.surfaces[0]!), ...patch } });
+    const cornersOf = (s: EditorState) => s.mapping.surfaces[0]?.corners;
+
+    it.each<{ patch: Partial<Bounds>; corners: Surface['corners'] }>([
+      {
+        patch: { x: 201 },
+        corners: [
+          [321, 290],
+          [801, 200],
+          [801, 700],
+          [201, 700],
+        ],
+      },
+      {
+        patch: { y: 150 },
+        corners: [
+          [320, 240],
+          [800, 150],
+          [800, 650],
+          [200, 650],
+        ],
+      },
+      {
+        patch: { width: 1200 },
+        corners: [
+          [440, 290],
+          [1400, 200],
+          [1400, 700],
+          [200, 700],
+        ],
+      },
+      {
+        patch: { height: 250 },
+        corners: [
+          [320, 245],
+          [800, 200],
+          [800, 450],
+          [200, 450],
+        ],
+      },
+    ])('keeps the shape for $patch', ({ patch, corners }) => {
+      const s = edit(start(), patch);
+      expect(cornersOf(s)).toEqual(corners);
+      expect(cornersOf(run(s, { type: 'undo' }))).toEqual(corrected.corners);
+    });
+    it('keeps the shape when the height changes inside a group', () => {
+      const grouped = initialEditorState({ ...mk(corrected), groups: [groupOf('g-1', { origin: [200, 200] })], layers: [gn('g-1', sn('a'))] });
+      expect(cornersOf(edit(grouped, { height: 250 }))).toEqual([
+        [320, 245],
+        [800, 200],
+        [800, 450],
+        [200, 450],
+      ]);
+    });
+    it('records nothing when the bounds stay the same', () => {
+      const s = start();
+      expect(edit(s, {})).toBe(s);
+    });
   });
   it('align with no selection is a no-op', () => {
     const n = base();
