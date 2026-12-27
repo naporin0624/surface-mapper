@@ -1,5 +1,5 @@
 import type { Mapping } from '../../model/mapping';
-import type { ObsClient } from '../../obs/client';
+import type { ObsClient, VendorResult } from '../../obs/client';
 import { canonicalJson } from '../../editor/state';
 import { EMPTY_RESPONSE } from '../../i18n/localize-error';
 import type { SessionState } from './session-state';
@@ -15,7 +15,13 @@ export type ImportsDeps = {
   fail: (message: string) => void;
 };
 
-type Waiting = { order: number; mapping: Mapping; resolve: (accepted: boolean) => void };
+/** `answer` belongs to the request, so whichever session holds the entry when it comes settles it. */
+type Waiting = { order: number; mapping: Mapping; resolve: (accepted: boolean) => void; answer: Promise<VendorResult<{}>> };
+
+type Displaced = { edit: Mapping; by: number };
+
+/** What a session that is replaced still owes for its imports; `checking`: a check after a reconnect was cut short. */
+export type HandedImports = { waiting: readonly Waiting[]; displaced: Displaced | null; checking: boolean };
 
 /** What the plugin holds after a reconnect; a null copy says nothing about the imports, so nothing may be sent over it. */
 export type Verdict = { copy: Mapping | null; error: string };
@@ -25,8 +31,14 @@ const createWaitingList = () => {
   let waiting: readonly Waiting[] = [];
   return {
     all: (): readonly Waiting[] => waiting,
-    add: (w: Waiting): void => {
-      waiting = [...waiting, w];
+    add: (...added: readonly Waiting[]): void => {
+      waiting = [...waiting, ...added];
+    },
+    /** Empties the list without settling anything. */
+    take: (): readonly Waiting[] => {
+      const taken = waiting;
+      waiting = [];
+      return taken;
     },
     finish: (done: readonly Waiting[], accepted: boolean): void => {
       waiting = waiting.filter((w) => !done.includes(w));
@@ -37,12 +49,19 @@ const createWaitingList = () => {
 
 /** The newest edit the waiting imports took out of the outbox, and which import (by order) took it. */
 const createDisplaced = ({ state, restore }: Pick<ImportsDeps, 'state' | 'restore'>) => {
-  let held: { edit: Mapping; by: number } | null = null;
+  let held: Displaced | null = null;
 
-  const take = (): Mapping | null => {
-    const edit = held?.edit ?? null;
+  const take = (): Displaced | null => {
+    const taken = held;
     held = null;
-    return edit;
+    return taken;
+  };
+
+  /** An edit that is no longer shown, or is about to be replaced by a held remote, must not come back. */
+  const takeShown = (): Displaced | null => {
+    const taken = take();
+    const { mapping, pendingRemote } = state.editor();
+    return state.unsent() === null && pendingRemote === null && taken?.edit === mapping ? taken : null;
   };
 
   return {
@@ -58,10 +77,10 @@ const createDisplaced = ({ state, restore }: Pick<ImportsDeps, 'state' | 'restor
     supersede: (applied: number): void => {
       if (held !== null && held.by <= applied) held = null;
     },
-    /** An edit that is no longer shown was replaced meanwhile and must not come back. */
+    takeShown,
     giveBack: (): void => {
-      const edit = take();
-      if (edit !== null && state.unsent() === null && state.editor().mapping === edit) restore(edit);
+      const shown = takeShown();
+      if (shown !== null) restore(shown.edit);
     },
   };
 };
@@ -69,20 +88,25 @@ const createDisplaced = ({ state, restore }: Pick<ImportsDeps, 'state' | 'restor
 /** Asks what the plugin holds, since the answers may never come; null leaves them to the next reconnect. */
 const createCheck = ({ client, source, state, fail }: Pick<ImportsDeps, 'client' | 'source' | 'state' | 'fail'>) => {
   let token = 0;
+  let running = false;
 
   const invalidate = (): void => {
     token = token + 1;
+    running = false;
   };
 
   const run = async (): Promise<Verdict | null> => {
     invalidate();
     const mine = token;
     if (state.unsent() !== null) return { copy: null, error: EMPTY_RESPONSE };
+    running = true;
     const r = await source.ask(
       (name) => client.getMapping(name),
       () => mine === token && state.online(),
     );
-    if (mine !== token || !state.online()) return null;
+    if (mine !== token) return null;
+    running = false;
+    if (!state.online()) return null;
     if (r.ok) return { copy: r.mapping, error: EMPTY_RESPONSE };
     if (r.transport !== true) return { copy: null, error: r.error };
     fail(r.error);
@@ -92,6 +116,7 @@ const createCheck = ({ client, source, state, fail }: Pick<ImportsDeps, 'client'
   return {
     run,
     invalidate,
+    running: (): boolean => running,
     /** Changes with every check. */
     round: (): number => token,
   };
@@ -137,33 +162,58 @@ const createWriteOrder = () => {
       newest = newest + 1;
       return newest;
     },
+    continueFrom: (order: number): void => {
+      newest = Math.max(newest, order);
+    },
     isNewest: (order: number): boolean => order === newest,
   };
 };
 
-type DeliverParts = {
+type RequestParts = {
   waiting: ReturnType<typeof createWaitingList>;
   check: ReturnType<typeof createCheck>;
   writes: ReturnType<typeof createWriteOrder>;
-  settlement: ReturnType<typeof createSettlement>;
 };
 
-/** Writes an import and settles it with the answer, unless something else has settled it meanwhile. */
-const createDeliver =
-  ({ client, source, state }: Pick<ImportsDeps, 'client' | 'source' | 'state'>, { waiting, check, writes, settlement: { accept, refuse, settle } }: DeliverParts) =>
-  async (w: Waiting): Promise<void> => {
-    const isWaiting = (): boolean => waiting.all().includes(w);
-    // from a check on, that alone decides what became of the import
+/** Writes an import, again only while it waits here as the newest write and no check decides about it. */
+const createRequest =
+  ({ client, source, state }: Pick<ImportsDeps, 'client' | 'source' | 'state'>, { waiting, check, writes }: RequestParts) =>
+  (order: number, mapping: Mapping): Promise<VendorResult<{}>> => {
     const round = check.round();
-    const r = await source.ask(
-      (name) => client.setMapping(name, w.mapping),
-      () => isWaiting() && writes.isNewest(w.order) && check.round() === round && state.online(),
+    const isWaiting = (): boolean => waiting.all().some((w) => w.order === order);
+    return source.ask(
+      (name) => client.setMapping(name, mapping),
+      () => isWaiting() && writes.isNewest(order) && check.round() === round && state.online(),
     );
-    if (!isWaiting()) return;
+  };
+
+/** Settles an import with its answer, unless something else has settled it or another session holds it by then. */
+const createFollow =
+  (waiting: ReturnType<typeof createWaitingList>, { accept, refuse, settle }: ReturnType<typeof createSettlement>) =>
+  async (w: Waiting): Promise<void> => {
+    const r = await w.answer;
+    if (!waiting.all().includes(w)) return;
     if (r.ok) accept([w]);
     else refuse([w], r.error);
     settle(true);
   };
+
+type HandoverParts = RequestParts & { displaced: ReturnType<typeof createDisplaced>; follow: (w: Waiting) => Promise<void> };
+
+/** Moves the unanswered imports and the edit they displaced to the session that replaces this one. */
+const createHandover = ({ waiting, displaced, check, writes, follow }: HandoverParts) => ({
+  handOver: (): HandedImports => {
+    const checking = check.running();
+    check.invalidate();
+    return { waiting: waiting.take(), displaced: displaced.takeShown(), checking };
+  },
+  adopt: (handed: HandedImports): void => {
+    if (handed.displaced !== null) displaced.put(handed.displaced.edit, handed.displaced.by);
+    [handed.displaced?.by ?? 0, ...handed.waiting.map((w) => w.order)].forEach(writes.continueFrom);
+    waiting.add(...handed.waiting);
+    handed.waiting.forEach((w) => void follow(w));
+  },
+});
 
 /** Direct writes to the plugin; each is settled by its answer or, when that was lost, by the check after a reconnect. */
 export const createImports = (d: ImportsDeps) => {
@@ -174,15 +224,16 @@ export const createImports = (d: ImportsDeps) => {
   const { accept, refuse, settle } = settlement;
 
   const writes = createWriteOrder();
-  const deliver = createDeliver(d, { waiting, check, writes, settlement });
+  const request = createRequest(d, { waiting, check, writes });
+  const follow = createFollow(waiting, settlement);
 
   const send = (mapping: Mapping, dropped: Mapping | null): Promise<boolean> => {
-    const mine = writes.next();
-    displaced.put(dropped, mine);
+    const order = writes.next();
+    displaced.put(dropped, order);
     return new Promise((resolve) => {
-      const w = { order: mine, mapping, resolve };
+      const w = { order, mapping, resolve, answer: request(order, mapping) };
       waiting.add(w);
-      void deliver(w);
+      void follow(w);
     });
   };
 
@@ -207,8 +258,8 @@ export const createImports = (d: ImportsDeps) => {
     conclude,
     pending: (): boolean => waiting.all().length > 0,
     displaced: displaced.current,
-    forgetDisplaced: displaced.forget,
     replaceDisplaced: displaced.replace,
+    ...createHandover({ waiting, displaced, check, writes, follow }),
     /** Stops a running check, as the source may no longer be the one it was; true when a displaced edit was lost. */
     abandon: (): boolean => {
       check.invalidate();
