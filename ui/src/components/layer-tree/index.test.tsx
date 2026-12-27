@@ -6,7 +6,7 @@ import { useReducer } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { collapsedGroupsAtom } from '../../atoms/layers';
 import { reducer, type UiAction } from '../../editor/reducer';
-import { emptySelection, initialEditorState, type EditorState } from '../../editor/state';
+import { emptySelection, initialEditorState, type EditorState, type Selection } from '../../editor/state';
 import { gn, groupOf, mapOf, sn, surf } from '../../geometry/fixtures';
 import type { Mapping } from '../../model/mapping';
 import { LocaleProvider } from '../../i18n/locale-provider';
@@ -175,19 +175,28 @@ describe('LayerTree visibility icon', () => {
 /** The two actions of the tree that change what it shows here. */
 const treeReducer = (s: EditorState, a: UiAction): EditorState => (a.type === 'select' || a.type === 'moveNodes' ? reducer(s, a) : s);
 
-const Stateful = ({ initial }: { initial: Mapping }) => {
-  const [state, dispatch] = useReducer(treeReducer, initial, initialEditorState);
-  return <LayerTree mapping={state.mapping} selection={state.selection} dispatch={dispatch} />;
+const editorOf = ({ mapping, selection }: { mapping: Mapping; selection: Selection }): EditorState => ({ ...initialEditorState(mapping), selection });
+
+const namesOf = ({ surfaceIds, groupIds }: Selection): string => [...groupIds, ...surfaceIds].join(' ');
+
+const Stateful = ({ initial, selection }: { initial: Mapping; selection: Selection }) => {
+  const [state, dispatch] = useReducer(treeReducer, { mapping: initial, selection }, editorOf);
+  return (
+    <>
+      <LayerTree mapping={state.mapping} selection={state.selection} dispatch={dispatch} />
+      <output>{namesOf(state.selection)}</output>
+    </>
+  );
 };
 
 const flat = (): Mapping => mapOf(surf('a', 0, 0), surf('b', 0, 0), surf('c', 0, 0), surf('d', 0, 0));
 
-const mountStateful = (m: Mapping = flat()) => {
+const mountStateful = (m: Mapping = flat(), selection: Selection = emptySelection()) => {
   const user = userEvent.setup();
   render(
     <Provider store={createStore()}>
       <LocaleProvider>
-        <Stateful initial={m} />
+        <Stateful initial={m} selection={selection} />
       </LocaleProvider>
     </Provider>,
   );
@@ -262,6 +271,98 @@ describe('LayerTree selection', () => {
     expect(selectedNames()).toEqual(['a', 'b', 'c', 'd']);
     await user.keyboard('{Escape}');
     expect(selectedNames()).toEqual([]);
+  });
+});
+
+const grouped = (): Mapping => ({
+  ...mapOf(...['a', 'x', 'b', 'c', 'd'].map((id) => surf(id, 0, 0))),
+  groups: [groupOf('g-1', { name: 'Stage' })],
+  layers: [sn('a'), gn('g-1', sn('x')), sn('b'), sn('c'), sn('d')],
+});
+
+const surfacesSelected = (...surfaceIds: string[]): Selection => ({ ...emptySelection(), surfaceIds });
+
+/** What the editor would change or delete, rows that are not shown included. */
+const editorSelection = (): string => screen.getByRole('status').textContent;
+
+const toggleGroup = async (user: User) => {
+  const [chevron] = screen.getAllByRole('button').filter((b) => b.getAttribute('slot') === 'chevron');
+  if (chevron === undefined) throw new Error('no chevron');
+  await user.click(chevron);
+};
+
+const clickHolding = async (user: User, key: 'Shift' | 'Control', name: string) => {
+  await user.keyboard(`{${key}>}`);
+  await user.click(screen.getByText(name));
+  await user.keyboard(`{/${key}}`);
+};
+
+describe('LayerTree selection inside a collapsed group', () => {
+  it('keeps the selection when the group is collapsed and expanded again', async () => {
+    const user = mountStateful(grouped());
+    await user.click(screen.getByText('x'));
+    await toggleGroup(user);
+    expect(editorSelection()).toBe('x');
+    await toggleGroup(user);
+    expect(selectedNames()).toEqual(['x']);
+  });
+
+  it('drops it on Shift+click, then extends and shrinks from the clicked row', async () => {
+    const user = mountStateful(grouped());
+    await user.click(screen.getByText('x'));
+    await toggleGroup(user);
+    await clickHolding(user, 'Shift', 'b');
+    expect(editorSelection()).toBe('b');
+    await clickHolding(user, 'Shift', 'd');
+    expect(editorSelection()).toBe('b c d');
+    await clickHolding(user, 'Shift', 'c');
+    expect(editorSelection()).toBe('b c');
+  });
+
+  it('drops the rows of an earlier range that are no longer shown when the range shrinks', async () => {
+    const user = mountStateful(grouped());
+    await user.click(screen.getByText('a'));
+    await clickHolding(user, 'Shift', 'd');
+    expect(editorSelection()).toBe('g-1 a x b c d');
+    await toggleGroup(user);
+    await clickHolding(user, 'Shift', 'b');
+    expect(editorSelection()).toBe('g-1 a b');
+  });
+
+  it('keeps a selected layer of an expanded group', async () => {
+    const user = mountStateful(grouped());
+    await user.click(screen.getByText('x'));
+    await clickHolding(user, 'Shift', 'c');
+    expect(editorSelection()).toBe('x b c');
+  });
+});
+
+describe('LayerTree selection made on the stage inside a collapsed group', () => {
+  it('is dropped when Shift+Arrow extends the range', async () => {
+    const user = mountStateful(grouped(), surfacesSelected('x', 'b'));
+    await toggleGroup(user);
+    screen.getByRole('button', { name: 'b を並べ替える' }).closest<HTMLElement>('[role="row"]')?.focus();
+    await user.keyboard('{Shift>}{ArrowDown}');
+    expect(editorSelection()).toBe('b c');
+    await user.keyboard('{ArrowDown}');
+    expect(editorSelection()).toBe('b c d');
+    await user.keyboard('{ArrowUp}{/Shift}');
+    expect(editorSelection()).toBe('b c');
+  });
+
+  it('is dropped on Ctrl+click', async () => {
+    const user = mountStateful(grouped(), surfacesSelected('x'));
+    await toggleGroup(user);
+    await clickHolding(user, 'Control', 'b');
+    expect(editorSelection()).toBe('b');
+  });
+
+  it('is dropped when only the outer group is collapsed', async () => {
+    const m: Mapping = { ...grouped(), groups: [groupOf('g-1'), groupOf('g-2')], layers: [sn('a'), gn('g-1', gn('g-2', sn('x'))), sn('b'), sn('c'), sn('d')] };
+    const user = mountStateful(m, surfacesSelected('x'));
+    await toggleGroup(user);
+    await clickHolding(user, 'Shift', 'b');
+    expect(editorSelection()).toBe('b');
   });
 });
 
