@@ -14,7 +14,7 @@ import type { ObsClient } from '../../obs/client';
 import { StageOverlay } from '../stage-overlay';
 import { StageUnderlay } from '../stage-underlay';
 import { StageSurface } from '../stage-surface';
-import { outerCls, frameCls, canvasCls, layerCls } from './styles.css';
+import { frameCls, canvasCls, layerCls } from './styles.css';
 
 // the focus ring lives on the outer element so the frame's overflow:hidden does not clip it
 
@@ -91,7 +91,7 @@ export const Stage = ({ state, dispatch, client, online }: Props) => {
   useFocusWhenIdle(focusRef);
 
   return (
-    <div className={outerCls} tabIndex={0} role="application" aria-label={t.stageLabel} ref={focusRef} onPointerDownCapture={() => focusStage(focusRef)} onKeyDown={onKeyDown}>
+    <div tabIndex={0} role="application" aria-label={t.stageLabel} ref={focusRef} onPointerDownCapture={() => focusStage(focusRef)} onKeyDown={onKeyDown}>
       <div ref={frameRef} className={frameCls} style={{ aspectRatio: `${String(board.width)} / ${String(board.height)}` }}>
         <div className={canvasCls} style={canvasBox(board, mapping.canvas)}>
           <StageUnderlay />

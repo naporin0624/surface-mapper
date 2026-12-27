@@ -1,7 +1,5 @@
 import { css } from '../../../styled-system/css';
-import { focusRing } from '../styles.css';
 
-export const outerCls = css({ ...focusRing });
 export const frameCls = css({
   position: 'relative',
   width: 'full',
