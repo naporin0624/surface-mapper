@@ -155,6 +155,18 @@ describe('the overlay this dock turned on', () => {
       expect(errors).toEqual([]);
     });
 
+    it('is given up when the Mapping was removed under the new name before the reconnect', async () => {
+      const obs = obsWith('Map', 'Other');
+      const { sync } = await mountShown(obs);
+      obs.rename('Map', 'Wall');
+      sync.goOffline();
+      sync.abandonRemoved(['Other']);
+      await sync.reconnect();
+      await open(sync, 'Wall');
+      await open(sync, 'Other');
+      expect(obs.shown()).toEqual(['Wall']);
+    });
+
     it('is not affected by the rename of another source', async () => {
       const obs = obsWith('Map', 'Other');
       const { sync } = await mountShown(obs);
