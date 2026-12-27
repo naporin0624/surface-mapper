@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { OBSWebSocketError } from 'obs-websocket-js';
 import { mapOf, surf } from '../geometry/fixtures';
 import type { Mapping } from '../model/mapping';
 import { createClient, type ObsSocket } from './client';
@@ -120,6 +121,18 @@ describe('obs client', () => {
     expect(await client.setMapping('Map', mapping)).toEqual({ ok: false, error: 'version: unsupported' });
     f.call.mockResolvedValueOnce({});
     expect(await client.setMapping('Map', mapping)).toEqual({ ok: false, error: 'empty response' });
+  });
+
+  it.each([
+    ['a request OBS refused', new OBSWebSocketError(600, 'No vendor was found by that name.'), { ok: false, error: 'No vendor was found by that name.' }],
+    ['a refusal without a reason', new OBSWebSocketError(600, ''), { ok: false, error: 'unknown error' }],
+    ['a request OBS is not ready for', new OBSWebSocketError(207, 'not ready'), { ok: false, error: 'not ready', notReady: true }],
+  ])('tells %s from a lost connection', async (_name, thrown, failure) => {
+    const f = fakeSocket();
+    f.call.mockRejectedValue(thrown);
+    const client = createClient(f.socket);
+    expect(await client.setMapping('Map', mapping)).toEqual(failure);
+    expect(await client.getMapping('Map')).toEqual(failure);
   });
 
   it('onMappingChanged filters by vendor and event type and reads overlayEnabled', () => {

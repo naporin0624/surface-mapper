@@ -4,7 +4,7 @@ export const bodyCls = css({ display: 'flex', flexDirection: 'column', gap: '2',
 export const hintCls = css({ margin: '0', color: 'text.muted' });
 export const fieldsCls = css({ display: 'flex', flexWrap: 'wrap', gap: '2', '& input': { width: '[48px]', minWidth: '[0]' }, '& > :last-child input': { width: '[56px]' } });
 export const previewCls = css({ position: 'relative', width: 'full', bg: 'bg.canvas', borderWidth: '1px', borderStyle: 'solid', borderColor: 'border.default' });
-export const cellCls = css({
+const cellBase = css.raw({
   position: 'absolute',
   display: 'flex',
   alignItems: 'center',
@@ -15,6 +15,7 @@ export const cellCls = css({
   borderStyle: 'dashed',
   borderColor: 'border.default',
 });
-export const filledCellCls = `${cellCls} ${css({ bg: 'accent.base', color: 'text.onAccent', borderStyle: 'solid', borderColor: 'bg.canvas' })}`;
+export const cellCls = css(cellBase);
+export const filledCellCls = css(cellBase, { bg: 'accent.base', color: 'text.onAccent', borderStyle: 'solid', borderColor: 'bg.canvas' });
 export const noteCls = css({ margin: '0', color: 'text.muted' });
 export const actionsCls = css({ display: 'flex', justifyContent: 'flex-end' });
