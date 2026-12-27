@@ -134,6 +134,13 @@ describe('IndexedDB underlay store with an image saved under the name alone', ()
     expect(await (await store.load(keyOf('Map', 'Other')))?.blob.text()).toBe('legacy');
   });
 
+  it('stays removed when settings are saved without a new image', async () => {
+    const { store } = await setup();
+    await store.remove(keyOf('Map'));
+    await store.saveSettings(keyOf('Map'), { visible: false, opacity: 0.1 });
+    expect(await store.load(keyOf('Map'))).toBeNull();
+  });
+
   it('gives way to an image chosen later, also after a removal', async () => {
     const { store } = await setup();
     await store.remove(keyOf('Map'));

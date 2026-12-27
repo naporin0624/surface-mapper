@@ -96,7 +96,11 @@ export const createIdbUnderlayStore = (factory?: IDBFactory): UnderlayStore => {
     },
     saveSettings: async (key, { visible, opacity }) => {
       const { tx, done } = await begin('readwrite', [SETTINGS]);
-      tx.objectStore(SETTINGS).put({ visible, opacity }, recordKey(key));
+      const settings = tx.objectStore(SETTINGS);
+      const current: IDBRequest<unknown> = settings.get(recordKey(key));
+      current.addEventListener('success', () => {
+        if (!isRemoved(current.result)) settings.put({ visible, opacity }, recordKey(key));
+      });
       await done;
     },
     remove: async (key) => {
