@@ -43,6 +43,11 @@ const reconnectAction = (atDisconnect: Mapping | null, mapping: Mapping): Action
   return { type: unchanged ? 'resynced' : 'load', mapping };
 };
 
+/** Shown only now, but already in the plugin: it was held while a drag was in progress. */
+const adoptsHeldRemote = (prev: EditorState, next: EditorState): boolean => next.mapping === prev.pendingRemote;
+
+const isLocalEdit = (prev: EditorState, next: EditorState, action: Action): boolean => !PLUGIN_ACTIONS.has(action.type) && next.mapping !== prev.mapping && !adoptsHeldRemote(prev, next);
+
 type CommitParts = {
   state: SessionState;
   overlay: ReturnType<typeof createOverlayControl>;
@@ -53,9 +58,8 @@ type CommitParts = {
 
 /** Side effects of one reduced action: selection to the plugin, local edits to the outbox, resync bookkeeping. */
 const commit = (p: CommitParts, prev: EditorState, next: EditorState, action: Action): void => {
-  const local = !PLUGIN_ACTIONS.has(action.type) && next.mapping !== prev.mapping;
   if (selectionChanged(prev, next)) p.overlay.sendSelection();
-  if (local) {
+  if (isLocalEdit(prev, next, action)) {
     p.state.setMappingAtDisconnect(null);
     p.reloader.invalidate();
     p.outbox.submit(next.mapping, next.dragging);

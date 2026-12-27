@@ -25,8 +25,9 @@ export type EditorState = {
   future: Mapping[];
   /** Own sends not yet echoed back by the plugin, oldest first (max 32). */
   inFlight: readonly InFlightEntry[];
+  /** The last foreign mapping that arrived during the drag in progress. */
   pendingRemote: Mapping | null;
-  /** A foreign remote replaced local while own edits were unsent or in flight: the plugin may hold something else. */
+  /** Own edits and a foreign remote crossed: the plugin may hold something else than what is shown. */
   needsResync: boolean;
   shapeEdit: ShapeEdit | null;
   nudgeRun: NudgeRun | null;
