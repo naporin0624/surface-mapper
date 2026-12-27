@@ -52,9 +52,9 @@ const VertexFields = ({ surface, mask, index, dispatch }: FieldProps & { mask: P
   const set = (to: readonly [number, number]): void => dispatch({ type: 'setMask', surfaceId: surface.id, mask: moveVertex(mask, index, to) });
   return (
     <>
-      <div id={headingId} className={headingCls}>
+      <h3 id={headingId} className={headingCls}>
         {t.maskVertexHeading(index + 1)}
-      </div>
+      </h3>
       <div role="group" aria-labelledby={headingId} className={gridCls}>
         <NumberField labelPlacement="side" label="X" value={point[0]} onCommit={(x) => set([x / bounds.width, unit[1]])} />
         <NumberField labelPlacement="side" label="Y" value={point[1]} onCommit={(y) => set([unit[0], y / bounds.height])} />

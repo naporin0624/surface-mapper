@@ -34,9 +34,9 @@ const TargetList = ({ targets }: Pick<Props, 'targets'>) => {
   const headingId = useId();
   return (
     <>
-      <div id={headingId} className={headingCls}>
+      <h4 id={headingId} className={headingCls}>
         {t.bulkTargetsHeading}
-      </div>
+      </h4>
       <ul role="list" aria-labelledby={headingId} className={listCls}>
         {targets.map((s) => (
           <li key={s.id} className={itemCls}>
@@ -55,7 +55,7 @@ export const BulkSourceFields = (props: Props) => {
   if (props.targets.length === 0) return <div className={hintCls}>{t.bulkEmpty}</div>;
   return (
     <div className={panelCls}>
-      <div className={headingCls}>{t.bulkHeading(props.targets.length)}</div>
+      <h3 className={headingCls}>{t.bulkHeading(props.targets.length)}</h3>
       <SourceField {...props} />
       <TargetList targets={props.targets} />
     </div>

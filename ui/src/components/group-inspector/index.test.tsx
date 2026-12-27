@@ -16,6 +16,10 @@ const setup = () => {
 };
 
 describe('GroupInspector', () => {
+  it('heads the fields one level below the inspector', () => {
+    setup();
+    expect(screen.getByRole('heading', { level: 3, name: 'グループ' })).toBeTruthy();
+  });
   it('shows the group name', () => {
     setup();
     expect((screen.getByLabelText('名前') as HTMLInputElement).value).toBe('パネル列');

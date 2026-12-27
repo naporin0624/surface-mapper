@@ -31,6 +31,23 @@ describe('Inspector field groups', () => {
   });
 });
 
+describe('Inspector headings', () => {
+  const outline = (): string[] => screen.getAllByRole('heading').map((h) => `${h.tagName} ${h.textContent}`);
+
+  it('heads the panel even when nothing is selected', () => {
+    mount({});
+    expect(outline()).toEqual(['H2 プロパティ']);
+  });
+  it('puts every field group of a surface under the panel heading', () => {
+    mount({ surfaceIds: ['a'], corner: { surfaceId: 'a', index: 0 } });
+    expect(outline()).toEqual(['H2 プロパティ', 'H3 角 1', 'H3 位置とサイズ', 'H3 切り抜き']);
+  });
+  it('skips no level in bulk source editing', () => {
+    mount({ surfaceIds: ['b'], groupIds: ['g-1'] });
+    expect(outline()).toEqual(['H2 プロパティ', 'H3 2 レイヤーを変更', 'H4 変更されるレイヤー']);
+  });
+});
+
 describe('Inspector', () => {
   it('shows GroupInspector for exactly one selected group', () => {
     mount({ groupIds: ['g-1'] });

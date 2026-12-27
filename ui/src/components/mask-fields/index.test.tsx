@@ -70,6 +70,10 @@ describe('MaskFields fields', () => {
     mount(polygon, { surfaceId: 'a', vertex: 1 });
     expect(within(screen.getByRole('group', { name: '頂点 2' })).getByLabelText('X')).toBeTruthy();
   });
+  it('heads the vertex fields at the level of the other field groups', () => {
+    mount(polygon, { surfaceId: 'a', vertex: 1 });
+    expect(screen.getByRole('heading', { level: 3, name: '頂点 2' })).toBeTruthy();
+  });
   it('ignores shape edit state of another surface', () => {
     mount(polygon, { surfaceId: 'other', vertex: 1 });
     expect(screen.queryByText('頂点 2')).toBeNull();

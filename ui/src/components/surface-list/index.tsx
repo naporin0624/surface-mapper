@@ -28,7 +28,7 @@ export const SurfaceList = ({ mapping, selection, inputs, dispatch, onReloadInpu
 
   return (
     <section className={sectionCls}>
-      <div className={headingCls}>{t.layersHeading}</div>
+      <h2 className={headingCls}>{t.layersHeading}</h2>
       <LayerTree mapping={mapping} selection={selection} dispatch={dispatch} />
       {mapping.surfaces.length === 0 && mapping.groups.length === 0 ? <div className={hintCls}>{t.layersEmpty}</div> : null}
       <div className={addRowCls}>

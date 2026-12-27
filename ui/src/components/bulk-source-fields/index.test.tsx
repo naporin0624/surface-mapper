@@ -22,7 +22,11 @@ const trigger = (): HTMLElement => screen.getByRole('button', { name: /ソース
 describe('BulkSourceFields', () => {
   it('heads the panel with the number of target layers', () => {
     mount(mixed);
-    expect(screen.getByText('2 レイヤーを変更')).toBeTruthy();
+    expect(screen.getByRole('heading', { level: 3, name: '2 レイヤーを変更' })).toBeTruthy();
+  });
+  it('puts the target list heading under the panel heading', () => {
+    mount(mixed);
+    expect(screen.getByRole('heading', { level: 4, name: '変更されるレイヤー' })).toBeTruthy();
   });
   it('shows the shared source when every target uses it', () => {
     mount([layer('a', 'A', 'cam-A'), layer('b', 'B', 'cam-A')]);
