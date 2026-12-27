@@ -2,6 +2,8 @@ import { atom, type Getter } from 'jotai';
 import { atomWithRefresh } from 'jotai/utils';
 import type { LoadResult, MappingSyncState } from '../../app/mapping-sync';
 import type { ObsSession } from '../../app/obs-session';
+import { arrivalOf } from '../../app/obs-session/arrivals';
+import type { Canvas } from '../../io/import';
 import type { Mapping } from '../../model/mapping';
 import type { Action, UiAction } from '../../editor/reducer';
 import type { EditorState } from '../../editor/state';
@@ -14,7 +16,7 @@ import { MAX_TREE_DEPTH } from '../../model/validate-tree';
 import { commandAtom } from '../command';
 import { instancesAtom, type Instances } from '../instances';
 import { pruneCollapsedAtom } from '../layers';
-import { loadGenerationAtom, pausedAtom, resumesAtom, selectedSourceAtom, sourceUuidsAtom } from '../session';
+import { loadGenerationAtom, pausedAtom, resumesAtom, selectedSourceAtom, sourceArrivalsAtom, sourceUuidsAtom } from '../session';
 import { streamAtom } from '../stream';
 import { reportErrorAtom } from '../toast';
 
@@ -121,20 +123,22 @@ export const groupSelectionAtom = atom(null, (get, set): void => {
 });
 export const setOverlayAtom = commandAtom((i, enabled: boolean) => i.sync.setOverlay(enabled));
 
-/** The Mapping a file was picked for. One of the same name has another generation in another scene collection, or else another uuid. */
-export type ImportTarget = { source: string; generation: number; uuid: string | null };
+/** The Mapping a file was picked for. One of the same name has another generation in another scene collection, or else another uuid; `arrival` tells whether a uuid that was unknown may be read as the same one. */
+export type ImportTarget = { source: string; generation: number; uuid: string | null; arrival: number };
 
 /** Names the Mapping that `source` stands for now, to pick a file for. */
 export const importTargetAtom = atom((get) => {
   const generation = get(loadGenerationAtom);
   const uuids = get(sourceUuidsAtom);
-  return (source: string): ImportTarget => ({ source, generation, uuid: uuids.get(source) ?? null });
+  const arrivals = get(sourceArrivalsAtom);
+  return (source: string): ImportTarget => ({ source, generation, uuid: uuids.get(source) ?? null, arrival: arrivalOf(arrivals, source) });
 });
 
-const isStillOpen = (get: Getter, { source, generation, uuid }: ImportTarget): boolean => {
-  const now = get(importTargetAtom)(source);
-  return now.generation === generation && now.uuid === uuid && get(instancesAtom).sync.getState().source === source;
-};
+/** A uuid that became known names the same source unless the name went to another one meanwhile. */
+const isSameTarget = (picked: ImportTarget, now: ImportTarget): boolean =>
+  now.generation === picked.generation && (now.uuid === picked.uuid || (picked.uuid === null && now.arrival === picked.arrival));
+
+const isStillOpen = (get: Getter, target: ImportTarget): boolean => isSameTarget(target, get(importTargetAtom)(target.source)) && get(instancesAtom).sync.getState().source === target.source;
 
 /** A new selection moves first and the open source follows, so both have to match. */
 const isOpenTarget = (get: Getter, target: ImportTarget): boolean => get(selectedSourceAtom) === target.source && isStillOpen(get, target);
@@ -144,6 +148,22 @@ export const confirmImportTargetAtom = atom(null, (get, set, target: ImportTarge
   if (isOpenTarget(get, target)) return true;
   set(reportErrorAtom, get(messagesAtom).errorImportTargetChanged);
   return false;
+});
+
+/** An import waiting for the user to decide about its resolution, `current` being the one of the target. */
+export type PendingImport = { target: ImportTarget; mapping: Mapping; current: Canvas };
+
+/** Outlives the editor, which goes away together with the Mapping. */
+export const pendingImportAtom = atom<PendingImport | null>(null);
+
+/** Calls the pending import off, and tells so, once its Mapping is no longer the selected one. */
+export const dropPendingImportAtom = atom(null, (get, set): void => {
+  const pending = get(pendingImportAtom);
+  if (pending === null) return;
+  const { selectedSource, generation } = get(instancesAtom).session.getState();
+  if (selectedSource === pending.target.source && generation === pending.target.generation) return;
+  set(pendingImportAtom, null);
+  set(reportErrorAtom, get(messagesAtom).errorImportTargetChanged);
 });
 
 /** Calls back once the connection was lost and the scenes changed, in either order: nobody can tell any more how an import ended. */

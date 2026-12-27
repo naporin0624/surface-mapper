@@ -1,4 +1,5 @@
 import type { MappingRename } from '../mapping-key';
+import { createRenameLog } from './rename-log';
 
 export type UnderlaySettings = { visible: boolean; opacity: number };
 export type StoredUnderlay = UnderlaySettings & { blob: Blob };
@@ -26,9 +27,6 @@ const SETTINGS = 'underlay-settings';
 /** Kept in place of the settings so that a removed image does not fall back to the legacy one. */
 const REMOVED = { removed: true };
 const DEFAULT_SETTINGS: UnderlaySettings = { visible: true, opacity: 0.6 };
-
-/** Docks on one OBS share the database, and each of them tells of the same rename, a retried list later at most. */
-const SAME_RENAME_MS = 10_000;
 
 const settle = <T>(request: IDBRequest<T>): Promise<T> =>
   new Promise((resolve, reject) => {
@@ -79,6 +77,19 @@ const writeImage = (tx: IDBTransaction, key: UnderlayKey, { blob, visible, opaci
   tx.objectStore(SETTINGS).put({ visible, opacity }, recordKey(key));
 };
 
+const writeSettings = (tx: IDBTransaction, key: UnderlayKey, { visible, opacity }: UnderlaySettings): void => {
+  const settings = tx.objectStore(SETTINGS);
+  const current: IDBRequest<unknown> = settings.get(recordKey(key));
+  current.addEventListener('success', () => {
+    if (!isRemoved(current.result)) settings.put({ visible, opacity }, recordKey(key));
+  });
+};
+
+const removeImage = (tx: IDBTransaction, key: UnderlayKey): void => {
+  tx.objectStore(IMAGES).delete(recordKey(key));
+  tx.objectStore(SETTINGS).put(REMOVED, recordKey(key));
+};
+
 /** Leaves nothing to show under the key; a legacy image has to be hidden as it cannot be deleted. */
 const clearImage = (tx: IDBTransaction, key: UnderlayKey, legacy: Requests): void => {
   tx.objectStore(IMAGES).delete(recordKey(key));
@@ -89,20 +100,7 @@ const clearImage = (tx: IDBTransaction, key: UnderlayKey, legacy: Requests): voi
 type Source = Extract<MappingRename, { kind: 'source' }>;
 type Collection = Extract<MappingRename, { kind: 'collection' }>;
 
-/** Remembers when something was moved, to tell what another dock has just moved from what had no image. */
-const createMoves = (tx: IDBTransaction, rename: MappingRename, now: number) => {
-  const settings = tx.objectStore(SETTINGS);
-  const id = ['renamed', JSON.stringify([rename.kind, rename.url, rename.kind === 'source' ? rename.collection : null, rename.from, rename.to])];
-  const last: IDBRequest<unknown> = settings.get(id);
-  return {
-    isDone: (): boolean => typeof last.result === 'number' && now - last.result < SAME_RENAME_MS,
-    record: (): void => void settings.put(now, id),
-  };
-};
-
-type Moves = ReturnType<typeof createMoves>;
-
-const renameSource = (tx: IDBTransaction, moves: Moves, { url, collection, from, to }: Source): void => {
+const renameSource = (tx: IDBTransaction, { url, collection, from, to }: Source): void => {
   const read = readFrom(tx);
   const oldKey = { url, collection, source: from };
   const newKey = { url, collection, source: to };
@@ -112,11 +110,9 @@ const renameSource = (tx: IDBTransaction, moves: Moves, { url, collection, from,
   // requests of one transaction succeed in order, so the others have their results by now
   legacyNew.settings.addEventListener('success', () => {
     const stored = resolveStored(scoped, legacyOld);
-    if (stored === null && moves.isDone()) return;
     clearImage(tx, oldKey, legacyOld);
-    if (stored === null) return clearImage(tx, newKey, legacyNew);
-    writeImage(tx, newKey, stored);
-    moves.record();
+    if (stored === null) clearImage(tx, newKey, legacyNew);
+    else writeImage(tx, newKey, stored);
   });
 };
 
@@ -135,20 +131,9 @@ const moveCollection = (store: IDBObjectStore, { url, from, to }: Collection): v
   });
 };
 
-const renameCollection = (tx: IDBTransaction, moves: Moves, rename: Collection): void => {
-  // every image has settings
-  const count = tx.objectStore(SETTINGS).count(keysWithin(rename.url, rename.from));
-  count.addEventListener('success', () => {
-    if (count.result === 0 && moves.isDone()) return;
-    [IMAGES, SETTINGS].forEach((name) => moveCollection(tx.objectStore(name), rename));
-    if (count.result > 0) moves.record();
-  });
-};
-
-const renameStored = (tx: IDBTransaction, rename: MappingRename, now: number): void => {
-  const moves = createMoves(tx, rename, now);
-  if (rename.kind === 'source') renameSource(tx, moves, rename);
-  else renameCollection(tx, moves, rename);
+const renameStored = (tx: IDBTransaction, rename: MappingRename): void => {
+  if (rename.kind === 'source') renameSource(tx, rename);
+  else [IMAGES, SETTINGS].forEach((name) => moveCollection(tx.objectStore(name), rename));
 };
 
 const createDatabase = (factory?: IDBFactory) => {
@@ -165,44 +150,36 @@ const createDatabase = (factory?: IDBFactory) => {
 };
 
 /** Opens the database on first use only; constructing the store does no I/O. */
-export const createIdbUnderlayStore = (factory?: IDBFactory, now: () => number = Date.now): UnderlayStore => {
+export const createIdbUnderlayStore = (factory?: IDBFactory, now: () => number = Date.now, openedAt: number = performance.timeOrigin): UnderlayStore => {
   const database = createDatabase(factory);
+  const log = createRenameLog({ now, openedAt });
   const begin = async (mode: IDBTransactionMode, names: string[]) => {
     const tx = (await database()).transaction(names, mode);
     return { tx, done: committed(tx) };
   };
+  /** Runs with the key as it is by now, and resolves when the transaction commits. */
+  const at = async (key: UnderlayKey, mode: IDBTransactionMode, names: string[], run: (tx: IDBTransaction, key: UnderlayKey) => void): Promise<void> => {
+    const { tx, done } = await begin(mode, names);
+    log.locate(tx.objectStore(SETTINGS), key, (current) => run(tx, current));
+    await done;
+  };
   return {
     load: async (key) => {
-      const { tx, done } = await begin('readonly', [IMAGES, SETTINGS]);
-      const read = readFrom(tx);
-      const scoped = read(recordKey(key));
-      const legacy = read(key.source);
-      await done;
-      return resolveStored(scoped, legacy);
-    },
-    saveImage: async (key, value) => {
-      const { tx, done } = await begin('readwrite', [IMAGES, SETTINGS]);
-      writeImage(tx, key, value);
-      await done;
-    },
-    saveSettings: async (key, { visible, opacity }) => {
-      const { tx, done } = await begin('readwrite', [SETTINGS]);
-      const settings = tx.objectStore(SETTINGS);
-      const current: IDBRequest<unknown> = settings.get(recordKey(key));
-      current.addEventListener('success', () => {
-        if (!isRemoved(current.result)) settings.put({ visible, opacity }, recordKey(key));
+      let result = (): StoredUnderlay | null => null;
+      await at(key, 'readonly', [IMAGES, SETTINGS], (tx, current) => {
+        const read = readFrom(tx);
+        const scoped = read(recordKey(current));
+        const legacy = read(current.source);
+        result = () => resolveStored(scoped, legacy);
       });
-      await done;
+      return result();
     },
-    remove: async (key) => {
-      const { tx, done } = await begin('readwrite', [IMAGES, SETTINGS]);
-      tx.objectStore(IMAGES).delete(recordKey(key));
-      tx.objectStore(SETTINGS).put(REMOVED, recordKey(key));
-      await done;
-    },
+    saveImage: (key, value) => at(key, 'readwrite', [IMAGES, SETTINGS], (tx, current) => writeImage(tx, current, value)),
+    saveSettings: (key, settings) => at(key, 'readwrite', [SETTINGS], (tx, current) => writeSettings(tx, current, settings)),
+    remove: (key) => at(key, 'readwrite', [IMAGES, SETTINGS], removeImage),
     rename: async (rename) => {
       const { tx, done } = await begin('readwrite', [IMAGES, SETTINGS]);
-      renameStored(tx, rename, now());
+      log.once(tx.objectStore(SETTINGS), rename, () => renameStored(tx, rename));
       await done;
     },
   };

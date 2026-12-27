@@ -14,7 +14,7 @@ import {
 import type { MappingRename } from '../../mapping-key';
 import { instancesAtom } from '../instances';
 import { renameCollapsedAtom } from '../layers';
-import { activateUnopenedMappingAtom } from '../mapping';
+import { activateUnopenedMappingAtom, dropPendingImportAtom } from '../mapping';
 import { reportErrorAtom } from '../toast';
 import { renameUnderlayAtom } from '../underlay';
 
@@ -82,8 +82,10 @@ const followSession =
       case 'sourceRenamed':
         return sync.renameSource(e.from, e.to);
       case 'selectedSourceChanged':
+        set(dropPendingImportAtom);
         return closeUnselected(sync, e.source);
       case 'listSettled':
+        set(dropPendingImportAtom);
         return resume(session, sync, set, e);
       default:
         return;
@@ -102,7 +104,11 @@ const reportSync =
 
 const watchObs = (session: ObsSession, sync: MappingSync): (() => void)[] => [
   session.client.onInventoryChanged(session.inventoryChanged),
-  session.client.onInputRenamed(session.renameSource),
+  session.client.onInputCreated(session.inputCreated),
+  session.client.onInputRenamed((from, to) => {
+    session.renameSource(from, to);
+    sync.renameInput(from, to);
+  }),
   session.client.onCollectionChanging(() => {
     session.collectionChanging();
     sync.goOffline();

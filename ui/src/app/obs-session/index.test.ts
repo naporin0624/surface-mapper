@@ -23,7 +23,7 @@ const fakeConn = ({ replacesSocket = false }: FakeConnOptions = {}): FakeConn =>
   let closeCb: ((code: number) => void) | null = null;
   let hasSocket = false;
   const listMappingSources = vi.fn(async () => ({ ok: true, sources: [{ name: 'Map', width: 1920, height: 1080 }] }) as VendorResult<{ sources: { name: string; width: number; height: number }[] }>);
-  const listInputs = vi.fn(async () => ['cam']);
+  const listInputs = vi.fn(async (): Promise<string[] | null> => ['cam']);
   const connect = vi.fn(async (_url: string, _password: string) => {
     if (replacesSocket && hasSocket) closeCb?.(1000);
     hasSocket = true;
@@ -394,6 +394,78 @@ describe('createObsSession', () => {
       f.listInputs.mockResolvedValue(['a', 'b']);
       await session.reloadInputs();
       expect(session.getState().inputs).toEqual(['a', 'b']);
+    });
+
+    describe('when the inputs cannot be listed', () => {
+      const listed = async () => {
+        const made = setup();
+        made.session.start();
+        await settle();
+        await made.session.reloadSources();
+        await made.session.reloadInputs();
+        return made;
+      };
+
+      it('keeps the last list and asks again', async () => {
+        const { session, f } = await listed();
+        f.listInputs.mockResolvedValueOnce(null).mockResolvedValue(['cam', 'new']);
+        await session.reloadInputs();
+        expect(session.getState().inputs).toEqual(['cam']);
+        await settle(500);
+        expect(session.getState().inputs).toEqual(['cam', 'new']);
+        expect(vi.getTimerCount()).toBe(0);
+      });
+
+      it('tells no input at all from a failure', async () => {
+        const { session, f } = await listed();
+        f.listInputs.mockResolvedValue([]);
+        await session.reloadInputs();
+        expect(session.getState().inputs).toEqual([]);
+        expect(vi.getTimerCount()).toBe(0);
+      });
+
+      it('gives up after a few attempts, still with the last list', async () => {
+        const { session, f } = await listed();
+        f.listInputs.mockClear().mockResolvedValue(null);
+        await session.reloadInputs();
+        await settle(60_000);
+        expect(f.listInputs).toHaveBeenCalledTimes(4);
+        expect(session.getState().inputs).toEqual(['cam']);
+      });
+
+      it.each([
+        ['a finished collection change', ({ session }: Awaited<ReturnType<typeof listed>>) => (session.collectionChanging(), session.collectionChanged())],
+        ['a collection change whose beginning was not announced', ({ session }: Awaited<ReturnType<typeof listed>>) => session.collectionChanged()],
+        ['a lost connection', ({ f }: Awaited<ReturnType<typeof listed>>) => f.close(1006)],
+      ])('leaves nothing of the earlier list after %s, and asks again', async (_label, change) => {
+        const made = await listed();
+        const { session, f, events } = made;
+        change(made);
+        await settle(500);
+        f.listInputs.mockResolvedValueOnce(null).mockResolvedValue(['Camera B']);
+        await session.reloadInputs();
+        expect(session.getState().inputs).toEqual([]);
+        expect(events).toContainEqual({ type: 'inputsChanged', inputs: [] });
+        await settle(500);
+        expect(session.getState().inputs).toEqual(['Camera B']);
+        f.listInputs.mockResolvedValueOnce(null);
+        await session.reloadInputs();
+        expect(session.getState().inputs).toEqual(['Camera B']);
+      });
+
+      it.each([
+        ['a collection change begins', ({ session }: Awaited<ReturnType<typeof listed>>) => session.collectionChanging()],
+        ['the connection is lost', ({ session }: Awaited<ReturnType<typeof listed>>) => session.disconnect()],
+        ['the session is disposed', ({ session }: Awaited<ReturnType<typeof listed>>) => session.dispose()],
+      ])('does not ask again once %s', async (_label, stop) => {
+        const made = await listed();
+        made.f.listInputs.mockResolvedValue(null);
+        await made.session.reloadInputs();
+        made.f.listInputs.mockClear();
+        stop(made);
+        await settle(60_000);
+        expect(made.f.listInputs).not.toHaveBeenCalled();
+      });
     });
   });
 
@@ -1123,6 +1195,28 @@ describe('a pause that lasts', () => {
     await settle();
     expect(made.session.getState().inputs).toEqual(['Camera B']);
     expect(made.events).toContainEqual({ type: 'inputsChanged', inputs: ['Camera B'] });
+  });
+
+  it('leaves nothing of the earlier inputs when that listing fails', async () => {
+    const made = await connected();
+    await made.session.reloadInputs();
+    made.session.collectionChanging();
+    made.f.listInputs.mockResolvedValue(null);
+    await settle(5000);
+    await made.session.reloadSources();
+    await settle();
+    expect(made.session.getState().inputs).toEqual([]);
+  });
+
+  it('leaves nothing of inputs listed during the unfinished change either', async () => {
+    const made = await connected();
+    made.session.collectionChanging();
+    await made.session.reloadInputs();
+    made.f.listInputs.mockResolvedValue(null);
+    await settle(5000);
+    await made.session.reloadSources();
+    await settle();
+    expect(made.session.getState().inputs).toEqual([]);
   });
 
   it('leaves the inputs alone on a reload that gets out of nothing', async () => {

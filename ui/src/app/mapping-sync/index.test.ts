@@ -54,6 +54,7 @@ const fake = (initial: Mapping): Fake => {
     getSceneCollection: async () => null,
     onCollectionChanging: () => () => undefined,
     onCollectionChanged: () => () => undefined,
+    onInputCreated: () => () => undefined,
     onInputRenamed: () => () => undefined,
   };
   return {

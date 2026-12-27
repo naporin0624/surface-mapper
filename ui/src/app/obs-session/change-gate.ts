@@ -1,6 +1,7 @@
 import type { Emitter } from '../emitter';
 import type { Store } from '../store';
 import type { ObsSessionEvent, ObsSessionState } from '.';
+import { arrive } from './arrivals';
 import type { createCatalog } from './catalog';
 import type { createSelection } from './selection';
 
@@ -58,6 +59,12 @@ const createChange = () => {
 
 type Change = ReturnType<typeof createChange>;
 
+/** Heeded also during a change. */
+const createArrived =
+  (store: ChangeGateDeps['store']) =>
+  (name: string): void =>
+    void store.patch({ arrivals: arrive(store.get().arrivals, name) });
+
 /** The commands a change under way holds back. */
 const createGatedCommands = ({ store, catalog, selection }: Pick<ChangeGateDeps, 'store' | 'catalog' | 'selection'>, change: Change) => ({
   /** The user's reload also gets out of a change that never reported its end, once the pause has stalled; the inputs are then another collection's. */
@@ -65,7 +72,10 @@ const createGatedCommands = ({ store, catalog, selection }: Pick<ChangeGateDeps,
     const unfinished = change.changing();
     if (unfinished && !store.get().stalled) return Promise.resolve();
     change.end();
-    if (unfinished) void catalog.reloadInputs();
+    if (unfinished) {
+      catalog.invalidate();
+      void catalog.reloadInputs();
+    }
     return catalog.reloadSources();
   },
   /** Ignored while changing, when the lists are partial. */
@@ -75,6 +85,7 @@ const createGatedCommands = ({ store, catalog, selection }: Pick<ChangeGateDeps,
     void catalog.reloadInputs();
   },
   rename: (from: string, to: string): void => {
+    createArrived(store)(to);
     if (!change.changing()) selection.rename(from, to);
   },
 });
@@ -106,6 +117,7 @@ export const createChangeGate = ({ store, events, catalog, selection, setTimer, 
       changedSinceConnect = true;
       change.end();
       selection.collection.announce();
+      catalog.invalidate();
       pause();
     },
     /** The next connection starts clean; answers from this one are stale. */
@@ -123,6 +135,7 @@ export const createChangeGate = ({ store, events, catalog, selection, setTimer, 
     },
     /** A list is about to end the pause. */
     listed: (): void => clock.stop(),
+    created: createArrived(store),
     ...createGatedCommands({ store, catalog, selection }, change),
     dispose: (): void => {
       clock.stop();
