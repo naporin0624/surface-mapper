@@ -223,6 +223,31 @@ describe('IndexedDB underlay store of a dock that tells of renames late', () => 
     expect(await textAt(early, keyOf('Wall', 'Renamed'))).toBe('own');
   });
 
+  it.each([
+    [
+      'another one was renamed away from the name',
+      [
+        ['Wall', 'Temp'],
+        ['Map', 'Wall'],
+      ],
+    ],
+    [
+      'two traded names',
+      [
+        ['Map', 'Temp'],
+        ['Wall', 'Map'],
+        ['Temp', 'Wall'],
+      ],
+    ],
+  ])('keeps the image when %s and it was not told of the first rename', async (_name, names) => {
+    const { early, late } = setup();
+    const renames = names.map(([from = '', to = '']): MappingRename => ({ kind: 'source', url: 'ws://one', collection: 'Main', from, to }));
+    await early.saveImage(keyOf('Map'), image('own'));
+    await renameAll(early, renames);
+    await renameAll(late, renames.slice(1));
+    expect(await textAt(early, keyOf('Wall'))).toBe('own');
+  });
+
   it('keeps swapped names swapped', async () => {
     const { early, late } = setup();
     await early.saveImage(keyOf('Map'), image('map'));

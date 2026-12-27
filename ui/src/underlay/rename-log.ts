@@ -27,8 +27,9 @@ const findMade = (ahead: readonly Entry[], rename: MappingRename): readonly Entr
   let { from, to } = endsOf(rename);
   let steps: readonly Entry[] = [];
   for (const entry of ahead) {
-    const next = { from: renamePlace(from, entry.rename), to: renamePlace(to, entry.rename) };
-    // what moves both ends is a rename of the collection around them
+    // only a rename of the collection around a Mapping moves both ends; whoever had the new name before is another Mapping
+    const around = rename.kind === 'source' && entry.rename.kind === 'collection';
+    const next = { from: renamePlace(from, entry.rename), to: around ? renamePlace(to, entry.rename) : to };
     if (next.from !== from && next.to === to) steps = [...steps, entry];
     ({ from, to } = next);
     if (isSamePlace(from, to)) return steps;
