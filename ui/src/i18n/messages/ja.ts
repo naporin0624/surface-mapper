@@ -111,6 +111,8 @@ export const ja = {
   cornerBottomRight: '右下',
   cornerBottomLeft: '左下',
   cornerHeading: (name: string) => `${name}の角`,
+  cornerNotConvex: '角の順番が入れ替わっているか、角が内側にへこんでいるため、映像が正しく映りません。',
+  cornerDegenerate: '角が重なっているか、3 つの角が一直線に並んでいるため、映像が正しく映りません。',
   boundsHeading: '位置とサイズ',
   cropHeading: '切り抜き',
   maskHeading: '形',
@@ -155,6 +157,7 @@ export const ja = {
   underlayLoadFailed: '下地画像を読み込めませんでした。',
   underlaySaveFailed: '下地画像を保存できませんでした。このセッションでは表示されます。',
   underlayRemoveFailed: '下地画像の保存データを削除できませんでした。',
+  underlayRenameFailed: '名前の変更に合わせて、保存した下地画像を引き継げませんでした。',
   underlaySettingsFailed: '下地画像の設定を保存できませんでした。',
 
   errorEmptyResponse: '応答が空でした',

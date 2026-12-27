@@ -1,3 +1,4 @@
+import type { MappingRename } from '../../mapping-key';
 import type { Emitter } from '../emitter';
 import type { Store } from '../store';
 import type { Listing, SourcesResult } from './catalog';
@@ -66,11 +67,17 @@ const renamedPatch = ({ sources }: ObsSessionState, from: string, to: string): P
   sources: sources.map((s) => (s.name === from ? { ...s, name: to } : s)),
 });
 
+/** Null while paused: the collection may already be another one than the last list was from. */
+const sourceRename = ({ origin, paused }: ObsSessionState, from: string, to: string): MappingRename | null => (origin === null || paused ? null : { kind: 'source', ...origin, from, to });
+
 const createAnnouncements = ({ store, events }: Pick<SelectionDeps, 'store' | 'events'>) => ({
   /** True when there was a switch to announce. */
   emitSwitched: (reason: SwitchReason | null): boolean => {
     if (reason !== null) events.emit({ type: 'collectionSwitched', reason });
     return reason !== null;
+  },
+  emitRenamed: (rename: MappingRename | null): void => {
+    if (rename !== null) events.emit({ type: 'renaming', rename });
   },
   emitSelected: (): void => events.emit({ type: 'selectedSourceChanged', source: store.get().selectedSource }),
   emitSources: (): void => {
@@ -85,35 +92,42 @@ const createUnfinished =
   (listing: Listing): boolean =>
     collection.isRenaming(listing) || (listing.result.ok && replacements.isUnconfirmed(listing.uuids, collection.isSwitch(listing)));
 
+/** What was chosen while paused: its collection is only known once the next list arrives. */
+const createPick = (store: SelectionDeps['store'], collection: ReturnType<typeof createRememberedCollection>) => {
+  let pick: string | null = null;
+  return {
+    held: (): string | null => pick,
+    decide: (name: string | null): void => {
+      const { paused } = store.get();
+      pick = paused ? name : null;
+      if (!paused && name !== null) collection.remember(name);
+    },
+    settle: (result: SourcesResult, selected: string | null): void => {
+      if (!result.ok || pick === null) return;
+      if (selected === pick) collection.remember(pick);
+      pick = null;
+    },
+  };
+};
+
 /** The selected Mapping source: resolved from each list, remembered per scene collection when the user decides it. */
 export const createSelection = ({ storage, store, events }: SelectionDeps) => {
   const collection = createRememberedCollection({ storage, store });
   const replacements = createReplacements({ store, events });
-  const { emitSwitched, emitSelected, emitSources } = createAnnouncements({ store, events });
-  /** Chosen while paused: its collection is only known once the next list arrives. */
-  let pick: string | null = null;
-
-  const decide = (name: string): void => {
-    const held = store.get().paused;
-    pick = held ? name : null;
-    if (!held) collection.remember(name);
-  };
-
-  const settlePick = (result: SourcesResult, selected: string | null): void => {
-    if (!result.ok || pick === null) return;
-    if (selected === pick) collection.remember(pick);
-    pick = null;
-  };
+  const { emitSwitched, emitRenamed, emitSelected, emitSources } = createAnnouncements({ store, events });
+  const pick = createPick(store, collection);
 
   const applyList = (listing: Listing): void => {
     const { result } = listing;
     const state = store.get();
-    const switched = emitSwitched(collection.follow(listing));
+    const change = collection.follow(listing);
+    emitRenamed(change.renamed);
+    const switched = emitSwitched(change.switched);
     const recreated = replacements.follow(listing.uuids, switched);
-    const patch = listPatch({ state, result, switched, pick, remembered: collection.recall() });
+    const patch = listPatch({ state, result, switched, pick: pick.held(), remembered: collection.recall() });
     const origin = { url: state.settings.url, collection: collection.current()?.name ?? null };
     const next = store.patch({ ...patch, ...resumePatch(state, switched, recreated), origin, uuids: replacements.uuids() });
-    settlePick(result, next.selectedSource);
+    pick.settle(result, next.selectedSource);
     const reselected = next.selectedSource !== state.selectedSource;
     if (reselected) emitSelected();
     emitSources();
@@ -121,21 +135,21 @@ export const createSelection = ({ storage, store, events }: SelectionDeps) => {
   };
 
   const select = (name: string | null): void => {
-    if (name === null) pick = null;
-    else decide(name);
+    pick.decide(name);
     store.patch({ selectedSource: name });
     emitSelected();
   };
 
   const renameSelected = (from: string, to: string): void => {
     if (store.get().selectedSource !== from) return;
-    decide(to);
+    pick.decide(to);
     store.patch(renamedPatch(store.get(), from, to));
     emitSelected();
     emitSources();
   };
 
   const rename = (from: string, to: string): void => {
+    emitRenamed(sourceRename(store.get(), from, to));
     replacements.rename(from, to);
     store.patch({ uuids: replacements.uuids() });
     renameSelected(from, to);

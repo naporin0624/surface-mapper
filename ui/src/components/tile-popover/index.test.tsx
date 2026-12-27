@@ -114,7 +114,7 @@ describe('TilePopover apply', () => {
     const { user } = await open(3);
     await retype(user, '間隔(px)', '2000');
     expect(screen.getByText('間隔が大きすぎてマスが作れません')).toBeTruthy();
-    expect(screen.getByRole('button', { name: '適用' }).hasAttribute('disabled')).toBe(true);
+    expect(screen.getByRole('button', { name: '適用' }).getAttribute('aria-disabled')).toBe('true');
   });
   it('opens from the keyboard and moves focus into the dialog', async () => {
     const user = userEvent.setup();
@@ -176,7 +176,7 @@ describe('TilePopover for a group', () => {
     const { user } = await openGroup(2, 'row');
     await retype(user, '間隔(px)', '2000');
     expect(screen.getByText('間隔が大きすぎてマスが作れません')).toBeTruthy();
-    expect(screen.getByRole('button', { name: '適用' }).hasAttribute('disabled')).toBe(true);
+    expect(screen.getByRole('button', { name: '適用' }).getAttribute('aria-disabled')).toBe('true');
   });
 });
 
@@ -244,5 +244,90 @@ describe('TilePopover ranges', () => {
   it('ties the spacing limit to the gap of a group', async () => {
     await openGroup(2, 'row');
     expect(field('間隔(px)', `間隔(px): 0〜${String(MAX_SPACING)}`)).toBeTruthy();
+  });
+});
+
+describe('TilePopover notes', () => {
+  const noRoom = '間隔が大きすぎてマスが作れません';
+  const overflow = 'マスに入らない 1 面は動きません';
+  const field = (name: string, description: string) => screen.getByRole('spinbutton', { name, description });
+  const statusOf = (dialog: HTMLElement) => within(dialog).getByRole('status');
+
+  it('announces the no-room note from a status element that was already there and empty', async () => {
+    const { user, dialog } = await open(3);
+    const status = statusOf(dialog);
+    expect(status.textContent).toBe('');
+    await retype(user, '間隔(px)', '2000');
+    expect(statusOf(dialog)).toBe(status);
+    expect(status.textContent).toBe(noRoom);
+  });
+  it('announces the overflow note from the same status element', async () => {
+    const { user, dialog } = await open(3);
+    const status = statusOf(dialog);
+    await retype(user, '列', '2');
+    expect(statusOf(dialog)).toBe(status);
+    expect(status.textContent).toBe(overflow);
+  });
+  it('adds the no-room note to the description of the gap field only', async () => {
+    const { user } = await open(3);
+    await retype(user, '間隔(px)', '2000');
+    expect(field('間隔(px)', `間隔(px): 0 以上 ${noRoom}`)).toBeTruthy();
+    expect(field('列', '列: 1〜1000 の整数')).toBeTruthy();
+    expect(field('行', '行: 1〜333 の整数')).toBeTruthy();
+  });
+  it('adds the overflow note to the description of the columns and rows fields only', async () => {
+    const { user } = await open(3);
+    await retype(user, '列', '2');
+    expect(field('列', `列: 1〜1000 の整数 ${overflow}`)).toBeTruthy();
+    expect(field('行', `行: 1〜500 の整数 ${overflow}`)).toBeTruthy();
+    expect(field('間隔(px)', '間隔(px): 0 以上')).toBeTruthy();
+  });
+  it('announces and describes the no-room note for a group', async () => {
+    const { user, dialog } = await openGroup(2, 'row');
+    const status = statusOf(dialog);
+    expect(status.textContent).toBe('');
+    await retype(user, '間隔(px)', '2000');
+    expect(statusOf(dialog)).toBe(status);
+    expect(status.textContent).toBe(noRoom);
+    expect(field('間隔(px)', `間隔(px): 0〜${String(MAX_SPACING)} ${noRoom}`)).toBeTruthy();
+  });
+});
+
+describe('TilePopover apply without room', () => {
+  const noRoom = '間隔が大きすぎてマスが作れません';
+  const apply = () => screen.getByRole('button', { name: '適用' });
+  const forms = [
+    { form: 'grid', openForm: (onApply: Parameters<typeof open>[1]) => open(3, onApply) },
+    { form: 'group', openForm: (onApply: Parameters<typeof open>[1]) => openGroup(2, 'row', onApply) },
+  ];
+  const tabFromGap = async (user: ReturnType<typeof userEvent.setup>) => {
+    await user.clear(screen.getByLabelText('間隔(px)'));
+    await user.type(screen.getByLabelText('間隔(px)'), '2000');
+    await user.tab();
+  };
+
+  it.each(forms)('keeps focus on apply when the $form gap commits by Tab, and Escape still closes', async ({ openForm }) => {
+    const { user, dialog } = await openForm(vi.fn());
+    await tabFromGap(user);
+    expect(document.activeElement).toBe(apply());
+    expect(apply().getAttribute('aria-disabled')).toBe('true');
+    expect(dialog.contains(document.activeElement)).toBe(true);
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+  it.each(forms)('ignores a click and Enter on apply in the $form form', async ({ openForm }) => {
+    const onApply = vi.fn();
+    const { user } = await openForm(onApply);
+    await tabFromGap(user);
+    await user.keyboard('{Enter}');
+    await user.click(apply());
+    expect(onApply).not.toHaveBeenCalled();
+    expect(screen.queryByRole('dialog')).not.toBeNull();
+  });
+  it.each(forms)('describes the blocked apply button with the note in the $form form', async ({ openForm }) => {
+    const { user } = await openForm(vi.fn());
+    expect(screen.getByRole('button', { name: '適用', description: '' })).toBeTruthy();
+    await retype(user, '間隔(px)', '2000');
+    expect(screen.getByRole('button', { name: '適用', description: noRoom })).toBeTruthy();
   });
 });

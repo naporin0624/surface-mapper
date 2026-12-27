@@ -116,6 +116,8 @@ export const en: Messages = {
   cornerBottomRight: 'Bottom right',
   cornerBottomLeft: 'Bottom left',
   cornerHeading: (name) => `${name} corner`,
+  cornerNotConvex: 'The corners are out of order or one points inward, so the picture will not map correctly.',
+  cornerDegenerate: 'Corners overlap or three of them are in a line, so the picture will not map correctly.',
   boundsHeading: 'Bounds',
   cropHeading: 'Crop',
   maskHeading: 'Shape',
@@ -160,6 +162,7 @@ export const en: Messages = {
   underlayLoadFailed: 'Could not load the underlay image.',
   underlaySaveFailed: 'Could not save the underlay image. It will stay visible for this session.',
   underlayRemoveFailed: 'Could not delete the saved underlay image.',
+  underlayRenameFailed: 'Could not carry the saved underlay image over to the new name.',
   underlaySettingsFailed: 'Could not save the underlay settings.',
 
   errorEmptyResponse: 'Empty response from the plugin',

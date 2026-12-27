@@ -1,3 +1,4 @@
+import type { MappingRename } from '../../mapping-key';
 import type { MappingSourceInfo, ObsClient, ObsConnection } from '../../obs/client';
 import type { ConnState } from '../../obs/connection';
 import { DEFAULT_URL, STORAGE_KEYS } from '../../storage';
@@ -48,6 +49,8 @@ export type ObsSessionEvent =
   | { type: 'sourcesRecreated'; names: readonly string[] }
   /** Emitted before the state moves on: nothing can tell whether the sources are still the ones from before the pause. */
   | { type: 'sourcesUnconfirmed' }
+  /** Emitted before the state moves on: an input, or the scene collection itself, goes by another name. */
+  | { type: 'renaming'; rename: MappingRename }
   /** Emitted after the selection has followed. */
   | { type: 'sourceRenamed'; from: string; to: string }
   /** A pause began, or one under way became stalled. */

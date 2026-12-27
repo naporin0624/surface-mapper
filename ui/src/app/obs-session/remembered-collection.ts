@@ -1,10 +1,18 @@
 import type { Store } from '../store';
+import type { MappingRename } from '../../mapping-key';
 import type { Listing } from './catalog';
-import { createCollectionTracker, type SwitchReason } from './collection-tracker';
+import { createCollectionTracker, type CollectionMove, type SwitchReason } from './collection-tracker';
 import type { ObsSessionDeps, ObsSessionState } from '.';
 import { createSourceMemory } from './source-memory';
 
 export type RememberedCollectionDeps = { storage: ObsSessionDeps['storage']; store: Store<ObsSessionState> };
+
+export type CollectionChange = { switched: SwitchReason | null; renamed: MappingRename | null };
+
+const changeOf = (move: CollectionMove): CollectionChange => ({
+  switched: move.kind === 'switched' ? move.reason : null,
+  renamed: move.kind === 'renamed' ? { kind: 'collection', url: move.from.url, from: move.from.name, to: move.to.name } : null,
+});
 
 /** The current scene collection and the Mapping source remembered for it; a rename takes the memory along. */
 export const createRememberedCollection = ({ storage, store }: RememberedCollectionDeps) => {
@@ -24,11 +32,11 @@ export const createRememberedCollection = ({ storage, store }: RememberedCollect
     remember: (name: string): void => memory.remember(tracker.current(), name),
     isRenaming: (listing: Listing): boolean => tracker.isRenaming(sightingOf(listing)),
     isSwitch: (listing: Listing): boolean => tracker.isSwitch(sightingOf(listing), hasSelected(listing)),
-    /** Why the list counts as another collection's; null when it does not. */
-    follow: (listing: Listing): SwitchReason | null => {
+    /** Why the list counts as another collection's, or how the collection was renamed. */
+    follow: (listing: Listing): CollectionChange => {
       const move = tracker.observe(sightingOf(listing), hasSelected(listing));
       if (move.kind === 'renamed') memory.move(move.from, move.to);
-      return move.kind === 'switched' ? move.reason : null;
+      return changeOf(move);
     },
   };
 };
