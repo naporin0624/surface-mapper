@@ -70,6 +70,11 @@ const addControl = () => {
   return control;
 };
 
+const giveBackNextFrame = (control: HTMLElement) =>
+  requestAnimationFrame(() => {
+    if (document.activeElement === document.body) control.focus();
+  });
+
 describe('Stage focus on mount', () => {
   it('takes focus when nothing else has it, so the arrow keys work at once', async () => {
     const stage = renderStage().getByRole('application');
@@ -87,10 +92,19 @@ describe('Stage focus on mount', () => {
 
   it('leaves focus to a control that a closed popover gives it back to on the next frame', async () => {
     const control = addControl();
-    requestAnimationFrame(() => {
-      if (document.activeElement === document.body) control.focus();
-    });
+    giveBackNextFrame(control);
     renderStage();
+    await nextFrame();
+    expect(document.activeElement).toBe(control);
+  });
+
+  it('leaves focus to that control when the popover closes only after the Stage is shown', async () => {
+    const control = addControl();
+    const option = addControl();
+    option.focus();
+    renderStage();
+    option.remove();
+    giveBackNextFrame(control);
     await nextFrame();
     expect(document.activeElement).toBe(control);
   });

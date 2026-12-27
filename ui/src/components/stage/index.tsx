@@ -60,7 +60,8 @@ const nothingFocused = (): boolean => document.activeElement === null || documen
 
 const useFocusWhenIdle = (ref: RefObject<HTMLDivElement | null>): void => {
   useEffect(() => {
-    // a popover that just closed gives focus back on the next frame, so look only after that
+    if (!nothingFocused()) return undefined;
+    // a popover that just closed gives focus back on the next frame, so look again after that
     const frame = requestAnimationFrame(() => {
       if (nothingFocused()) focusStage(ref);
     });
