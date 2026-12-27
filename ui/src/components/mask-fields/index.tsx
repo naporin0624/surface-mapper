@@ -3,18 +3,21 @@ import { useId, type Dispatch } from 'react';
 import { Button } from '@naporin0624/ui/button';
 import { ButtonGroup, type ButtonGroupOption } from '@naporin0624/ui/button-group';
 import { FieldRow } from '@naporin0624/ui/field-row';
+import { IconButton } from '@naporin0624/ui/icon-button';
+import { PlusIcon, TrashIcon } from '@naporin0624/ui/icons';
 import { NumberField } from '@naporin0624/ui/number-field';
 import { SelectField } from '@naporin0624/ui/select-field';
-import { initialMask, isFiniteMask, maskKind, moveVertex, type MaskKind } from '../../editor/mask-edit';
+import { edgeInserted } from '../../editor/mask-drag';
+import { edgeMidpoint, initialMask, isFiniteMask, maskKind, moveVertex, type MaskKind } from '../../editor/mask-edit';
 import type { UiAction } from '../../editor/reducer';
 import type { ShapeEdit } from '../../editor/state';
 import { maskToPx } from '../../geometry/mask';
 import { boundsOf } from '../../geometry/rect';
 import type { Messages } from '../../i18n/messages';
 import { useT } from '../../i18n/use-t';
-import type { EllipseMask, PolygonMask, Surface } from '../../model/mapping';
+import { MASK_MAX_POINTS, MASK_MIN_POINTS, type EllipseMask, type PolygonMask, type Surface } from '../../model/mapping';
 import { describedBy } from '../described-by';
-import { maskCls } from './styles.css';
+import { maskCls, vertexRowCls, vertexSelectCls } from './styles.css';
 
 type FieldProps = { surface: Surface; dispatch: Dispatch<UiAction> };
 
@@ -100,22 +103,66 @@ const VertexFields = ({ surface, mask, index, dispatch }: FieldProps & { mask: P
   );
 };
 
-const PolygonValues = ({ surface, mask, vertex, dispatch }: FieldProps & { mask: PolygonMask; vertex: number | null }) => {
+const addBlockedBy = (t: Messages, mask: PolygonMask, vertex: number | null): string | undefined => {
+  if (vertex === null) return t.reasonSelectVertex;
+  return mask.points.length >= MASK_MAX_POINTS ? t.reasonVertexMax(MASK_MAX_POINTS) : undefined;
+};
+
+const removeBlockedBy = (t: Messages, mask: PolygonMask, vertex: number | null): string | undefined => {
+  if (vertex === null) return t.reasonSelectVertex;
+  return mask.points.length <= MASK_MIN_POINTS ? t.reasonVertexMin(MASK_MIN_POINTS) : undefined;
+};
+
+const unavailableFor = (reason: string | undefined): { reason: string } | undefined => (reason === undefined ? undefined : { reason });
+
+type VertexProps = FieldProps & { mask: PolygonMask; vertex: number | null };
+
+const VertexButtons = ({ surface, mask, vertex, dispatch }: VertexProps) => {
   const t = useT();
+  const add = (): void => {
+    if (vertex === null) return;
+    const next = edgeInserted(mask, vertex, edgeMidpoint(mask, vertex));
+    if (next === null) return;
+    dispatch({ type: 'setMask', surfaceId: surface.id, mask: next });
+    dispatch({ type: 'selectVertex', index: vertex + 1 });
+  };
   return (
     <>
-      <SelectField
-        label={t.maskVertexLabel}
-        labelPlacement="side"
-        placeholder={t.maskVertexPlaceholder}
-        options={mask.points.map((_, i) => ({ id: String(i), label: t.maskVertexHeading(i + 1) }))}
-        selectedKey={vertex === null ? null : String(vertex)}
-        onChange={(id) => dispatch({ type: 'selectVertex', index: Number(id) })}
-      />
-      {vertex === null ? null : <VertexFields key={vertex} surface={surface} mask={mask} index={vertex} dispatch={dispatch} />}
+      <IconButton aria-label={t.maskVertexAdd} tooltip={t.maskVertexAdd} unavailable={unavailableFor(addBlockedBy(t, mask, vertex))} onPress={add}>
+        <PlusIcon />
+      </IconButton>
+      <IconButton aria-label={t.maskVertexRemove} tooltip={t.maskVertexRemove} unavailable={unavailableFor(removeBlockedBy(t, mask, vertex))} onPress={() => dispatch({ type: 'removeSelected' })}>
+        <TrashIcon />
+      </IconButton>
     </>
   );
 };
+
+const VertexRow = ({ surface, mask, vertex, dispatch }: VertexProps) => {
+  const t = useT();
+  return (
+    <div className={vertexRowCls}>
+      <div className={vertexSelectCls}>
+        <SelectField
+          label={t.maskVertexLabel}
+          labelPlacement="side"
+          placeholder={t.maskVertexPlaceholder}
+          options={mask.points.map((_, i) => ({ id: String(i), label: t.maskVertexHeading(i + 1) }))}
+          selectedKey={vertex === null ? null : String(vertex)}
+          onChange={(id) => dispatch({ type: 'selectVertex', index: Number(id) })}
+        />
+      </div>
+      <VertexButtons surface={surface} mask={mask} vertex={vertex} dispatch={dispatch} />
+    </div>
+  );
+};
+
+const PolygonValues = ({ surface, mask, vertex, dispatch }: VertexProps) => (
+  <>
+    <VertexRow surface={surface} mask={mask} vertex={vertex} dispatch={dispatch} />
+    {vertex === null ? null : <VertexFields key={vertex} surface={surface} mask={mask} index={vertex} dispatch={dispatch} />}
+  </>
+);
 
 const ShapeValues = ({ surface, shapeEdit, dispatch }: FieldProps & { shapeEdit: ShapeEdit | null }) => {
   const mask = surface.mask;

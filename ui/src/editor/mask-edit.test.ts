@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { surf } from '../geometry/fixtures';
 import type { EllipseMask, PolygonMask } from '../model/mapping';
-import { initialMask, insertVertex, isFiniteMask, maskKind, moveMask, moveVertex, removeVertex, resizeEllipse } from './mask-edit';
+import { edgeMidpoint, initialMask, insertVertex, isFiniteMask, maskKind, moveMask, moveVertex, removeVertex, resizeEllipse } from './mask-edit';
 
 const tri: PolygonMask = {
   type: 'polygon',
@@ -59,6 +59,11 @@ describe('vertex edits', () => {
     expect(insertVertex(tri, 0, [0.5, 0]).points[1]).toEqual([0.5, 0]);
     expect(insertVertex(tri, 2, [0, 0.5]).points).toHaveLength(4);
     expect(insertVertex(tri, 2, [0, 0.5]).points[3]).toEqual([0, 0.5]);
+  });
+  it('edgeMidpoint is halfway to the next vertex, wrapping from the last to the first', () => {
+    expect(edgeMidpoint(tri, 0)).toEqual([0.5, 0]);
+    expect(edgeMidpoint(tri, 1)).toEqual([0.5, 0.5]);
+    expect(edgeMidpoint(tri, 2)).toEqual([0, 0.5]);
   });
   it('insertVertex returns the same reference at 64 points', () => {
     const full: PolygonMask = { type: 'polygon', points: Array.from({ length: 64 }, (_, i): [number, number] => [i, 0]) };

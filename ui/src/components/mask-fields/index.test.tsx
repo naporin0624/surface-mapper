@@ -215,34 +215,39 @@ const Editor = () => {
     <Provider>
       <Stage state={state} dispatch={dispatch} client={{} as ObsClient} online={false} />
       {surface === undefined ? null : <MaskFields surface={surface} shapeEdit={state.shapeEdit} dispatch={dispatch} />}
+      <button type="button" onClick={() => send({ type: 'undo' })}>
+        undo
+      </button>
     </Provider>
   );
 };
 
+const stubResizeObserver = (): void => {
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe = vi.fn();
+      unobserve = vi.fn();
+      disconnect = vi.fn();
+    },
+  );
+};
+
+const picker = (): HTMLElement => screen.getByRole('button', { name: /頂点$/ });
+const vertexHandles = (): number => document.querySelectorAll('[data-vertex]').length;
+
+const choose = async (name: string) => {
+  const user = userEvent.setup();
+  render(<Editor />);
+  picker().focus();
+  await user.keyboard('{Enter}');
+  expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual(['頂点 1', '頂点 2', '頂点 3', '頂点 4']);
+  await user.click(screen.getByRole('option', { name }));
+  return user;
+};
+
 describe('MaskFields vertex picker', () => {
-  beforeEach(() => {
-    vi.stubGlobal(
-      'ResizeObserver',
-      class {
-        observe = vi.fn();
-        unobserve = vi.fn();
-        disconnect = vi.fn();
-      },
-    );
-  });
-
-  const picker = (): HTMLElement => screen.getByRole('button', { name: /頂点/ });
-  const vertexHandles = (): number => document.querySelectorAll('[data-vertex]').length;
-
-  const choose = async (name: string) => {
-    const user = userEvent.setup();
-    render(<Editor />);
-    picker().focus();
-    await user.keyboard('{Enter}');
-    expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual(['頂点 1', '頂点 2', '頂点 3', '頂点 4']);
-    await user.click(screen.getByRole('option', { name }));
-    return user;
-  };
+  beforeEach(stubResizeObserver);
 
   it('shows the chosen vertex and keeps the focus on the picker', async () => {
     await choose('頂点 3');
@@ -270,6 +275,19 @@ describe('MaskFields vertex picker', () => {
   ])('is absent %s', (_name, mask, shapeEdit) => {
     mount(mask, shapeEdit);
     expect(screen.queryByRole('button', { name: /頂点/ })).toBeNull();
+  });
+});
+
+describe('MaskFields vertex add and undo', () => {
+  beforeEach(stubResizeObserver);
+
+  it('takes an added vertex away again with one undo', async () => {
+    const user = await choose('頂点 2');
+    await user.click(screen.getByRole('button', { name: '頂点を足す' }));
+    expect(vertexHandles()).toBe(5);
+    expect(picker().textContent).toContain('頂点 3');
+    await user.click(screen.getByRole('button', { name: 'undo' }));
+    expect(vertexHandles()).toBe(4);
   });
 });
 
@@ -358,5 +376,83 @@ describe('MaskFields section', () => {
   it('holds the ellipse fields too', () => {
     mount(ellipse);
     expect(section().getByRole('group', { name: '円' })).toBeTruthy();
+  });
+});
+
+const chosen = (vertex: number | null): ShapeEdit => ({ surfaceId: 'a', vertex });
+const add = (): HTMLElement => screen.getByRole('button', { name: '頂点を足す' });
+const remove = (): HTMLElement => screen.getByRole('button', { name: '頂点を削除' });
+
+describe('MaskFields vertex buttons', () => {
+  const added = (index: number, points: [number, number][]) => [[{ type: 'setMask', surfaceId: 'a', mask: { type: 'polygon', points } }], [{ type: 'selectVertex', index }]];
+
+  it('adds the midpoint to the next vertex and selects it', async () => {
+    const dispatch = mount(polygon, chosen(1));
+    await userEvent.setup().click(add());
+    expect(dispatch.mock.calls).toEqual(
+      added(2, [
+        [0, 0],
+        [1, 0],
+        [1, 0.5],
+        [1, 1],
+        [0, 1],
+      ]),
+    );
+  });
+  it('wraps from the last vertex to the first', async () => {
+    const dispatch = mount(polygon, chosen(3));
+    await userEvent.setup().click(add());
+    expect(dispatch.mock.calls).toEqual(
+      added(4, [
+        [0, 0],
+        [1, 0],
+        [1, 1],
+        [0, 1],
+        [0, 0.5],
+      ]),
+    );
+  });
+  it('removes the chosen vertex', async () => {
+    const dispatch = mount(polygon, chosen(1));
+    await userEvent.setup().click(remove());
+    expect(dispatch.mock.calls).toEqual([[{ type: 'removeSelected' }]]);
+  });
+  it.each(['{Enter}', ' '])('is pressed from the keyboard with "%s"', async (key) => {
+    const dispatch = mount(polygon, chosen(1));
+    const user = userEvent.setup();
+    remove().focus();
+    await user.keyboard(key);
+    expect(dispatch.mock.calls).toEqual([[{ type: 'removeSelected' }]]);
+  });
+});
+
+describe('MaskFields unavailable vertex buttons', () => {
+  const polygonOf = (count: number): Mask => ({ type: 'polygon', points: Array.from({ length: count }, (_, i): [number, number] => [i / count, (i % 2) / 2]) });
+
+  it.each([
+    { when: 'no vertex is chosen', count: 4, vertex: null, button: add, reason: '頂点を選択' },
+    { when: 'no vertex is chosen', count: 4, vertex: null, button: remove, reason: '頂点を選択' },
+    { when: 'none is chosen at the minimum', count: 3, vertex: null, button: remove, reason: '頂点を選択' },
+    { when: 'none is chosen at the maximum', count: 64, vertex: null, button: add, reason: '頂点を選択' },
+    { when: 'the polygon is full', count: 64, vertex: 0, button: add, reason: '頂点は 64 個までです' },
+    { when: 'the polygon is a triangle', count: 3, vertex: 0, button: remove, reason: '頂点は 3 個より減らせません' },
+  ])('says why it cannot run and ignores presses when $when', async ({ count, vertex, button, reason }) => {
+    const dispatch = mount(polygonOf(count), chosen(vertex));
+    const user = userEvent.setup();
+    const blocked = button();
+    expect([blocked.getAttribute('aria-disabled'), blocked.hasAttribute('disabled')]).toEqual(['true', false]);
+    expect(screen.getByRole('button', { description: reason, name: blocked.getAttribute('aria-label') ?? '' })).toBe(blocked);
+    blocked.focus();
+    expect(document.activeElement).toBe(blocked);
+    await user.keyboard('{Enter}');
+    await user.click(blocked);
+    expect(dispatch).not.toHaveBeenCalled();
+  });
+  it('can still add to a triangle and remove from a full polygon', () => {
+    mount(polygonOf(3), chosen(0));
+    expect(add().getAttribute('aria-disabled')).toBeNull();
+    cleanup();
+    mount(polygonOf(64), chosen(0));
+    expect(remove().getAttribute('aria-disabled')).toBeNull();
   });
 });

@@ -67,6 +67,9 @@ export const en: Messages = {
   reasonSelectThree: 'Select 3 or more surfaces',
   reasonSelectItem: 'Select a surface or group',
   reasonSelectGroup: 'Select a group',
+  reasonSelectVertex: 'Select a vertex',
+  reasonVertexMax: (n) => `A polygon can have up to ${String(n)} vertices`,
+  reasonVertexMin: (n) => `A polygon needs at least ${String(n)} vertices`,
   reasonTileOneGroup: 'Select just one group',
   reasonTileSubgroup: 'A group that holds a group cannot be tiled',
   reasonTileEmptyGroup: 'A group without a visible surface cannot be tiled',
@@ -129,6 +132,8 @@ export const en: Messages = {
   maskVertexLabel: 'Vertex',
   maskVertexPlaceholder: 'Select a vertex',
   maskVertexHeading: (n) => `Vertex ${String(n)}`,
+  maskVertexAdd: 'Add vertex',
+  maskVertexRemove: 'Delete vertex',
   flatWidthHint: (labels) => `${labels.join(' and ')} cannot change while the width is 0`,
   flatHeightHint: (labels) => `${labels.join(' and ')} cannot change while the height is 0`,
 

@@ -62,6 +62,9 @@ export const ja = {
   reasonSelectThree: '3面以上を選択',
   reasonSelectItem: '面かグループを選択',
   reasonSelectGroup: 'グループを選択',
+  reasonSelectVertex: '頂点を選択',
+  reasonVertexMax: (n: number) => `頂点は ${String(n)} 個までです`,
+  reasonVertexMin: (n: number) => `頂点は ${String(n)} 個より減らせません`,
   reasonTileOneGroup: 'グループは 1 つだけ選んでください',
   reasonTileSubgroup: '中にグループがあるグループは敷き詰められません',
   reasonTileEmptyGroup: '表示中の面がないグループは敷き詰められません',
@@ -124,6 +127,8 @@ export const ja = {
   maskVertexLabel: '頂点',
   maskVertexPlaceholder: '頂点を選択',
   maskVertexHeading: (n: number) => `頂点 ${String(n)}`,
+  maskVertexAdd: '頂点を足す',
+  maskVertexRemove: '頂点を削除',
   flatWidthHint: (labels: readonly string[]) => `幅が 0 の間は ${labels.join(' と ')} を変えられません`,
   flatHeightHint: (labels: readonly string[]) => `高さが 0 の間は ${labels.join(' と ')} を変えられません`,
 
