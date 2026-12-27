@@ -9,9 +9,9 @@ export type SessionState = {
   setEditor: (editor: EditorState) => void;
   online: () => boolean;
   setOnline: (online: boolean) => void;
-  /** The mapping shown when the connection was last lost; the one it opened with before that. */
-  mappingAtDisconnect: () => Mapping;
-  setMappingAtDisconnect: (mapping: Mapping) => void;
+  /** The mapping shown when the connection was lost, until the plugin's copy has been compared with it. */
+  mappingAtDisconnect: () => Mapping | null;
+  setMappingAtDisconnect: (mapping: Mapping | null) => void;
   closed: () => boolean;
   markClosed: () => void;
   unsent: () => Mapping | null;
@@ -21,7 +21,7 @@ export type SessionState = {
 export const createSessionState = (initial: EditorState, online: boolean): SessionState => {
   let editor = initial;
   let isOnline = online;
-  let atDisconnect = initial.mapping;
+  let atDisconnect: Mapping | null = null;
   let closed = false;
   let unsent: Mapping | null = null;
   return {

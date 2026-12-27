@@ -108,6 +108,45 @@ describe('reconnect with nothing unsent', () => {
     expect(editor()?.past).toEqual([]);
   });
 
+  it('drops the history of a changed mapping when the connection is lost again before the reload answers', async () => {
+    const edited = await editedMap();
+    const { obs, editor } = edited;
+    obs.plugin.mapping = mapOf(surf('c', 0, 0));
+    obs.getMapping.mockImplementationOnce(() => new Promise(() => undefined));
+    await dropAndRetry(edited);
+    obs.emit(obs.plugin.mapping);
+    await dropAndRetry(edited);
+    expect(editor()?.mapping).toEqual(obs.plugin.mapping);
+    expect(editor()?.past).toEqual([]);
+  });
+
+  it('keeps the history on every later reconnect, also after an edit raced the reload', async () => {
+    const edited = await editedMap();
+    const { obs, sync, editor } = edited;
+    await dropAndRetry(edited);
+    obs.getMapping.mockImplementationOnce(() => new Promise(() => undefined));
+    await dropAndRetry(edited);
+    sync.dispatch({ type: 'setGrid', size: 30 });
+    await settle(QUIET_MS);
+    await dropAndRetry(edited);
+    expect(editor()?.past).toHaveLength(2);
+  });
+
+  it('keeps the history when an edit resent by one reconnect is delivered before the next', async () => {
+    const edited = await editedMap();
+    const { obs, sync, editor } = edited;
+    obs.setMapping.mockResolvedValueOnce({ ok: false, error: 'Not connected', transport: true });
+    sync.dispatch({ type: 'setGrid', size: 30 });
+    await settle(100);
+    await dropAndRetry(edited);
+    await settle(QUIET_MS);
+    const foreign = mapOf(surf('c', 0, 0));
+    obs.plugin.mapping = foreign;
+    obs.emit(foreign);
+    await dropAndRetry(edited);
+    expect(editor()?.past).toHaveLength(2);
+  });
+
   it('shows the changed mapping even when a drag was held through the reconnect', async () => {
     const edited = await editedMap();
     edited.sync.dispatch({ type: 'dragStart' });
