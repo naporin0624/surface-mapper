@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Surface } from '../model/mapping';
 import { surf } from './fixtures';
 import { boundsOf, rectCorners } from './rect';
-import { lineGrid, tileCells, tileOrder, tileSurfaces } from './tile';
+import { lineGrid, maxTracks, tileCells, tileOrder, tileSurfaces } from './tile';
 
 const area = { x: 0, y: 0, width: 1920, height: 1080 };
 
@@ -31,6 +31,24 @@ describe('tileCells', () => {
   });
   it('is empty when the gaps leave no room for the cells', () => {
     expect(tileCells(area, { cols: 3, rows: 1, gap: 960 })).toEqual([]);
+  });
+  it('is empty instead of throwing when the grid has too many cells to compute', () => {
+    expect(tileCells(area, { cols: 10_000_000_000, rows: 1, gap: 0 })).toEqual([]);
+    expect(tileCells(area, { cols: 1000, rows: 101, gap: 0 })).toEqual([]);
+  });
+  it('still splits a line far longer than the grid fields allow', () => {
+    expect(tileCells(area, lineGrid(5000, { direction: 'row', gap: 0 }))).toHaveLength(5000);
+  });
+});
+
+describe('maxTracks', () => {
+  it('keeps the whole grid within 1000 cells', () => {
+    expect(maxTracks(3, 1)).toBe(1000);
+    expect(maxTracks(3, 7)).toBe(142);
+    expect(maxTracks(3, 1000)).toBe(1);
+  });
+  it('lets a larger selection still fit in one line', () => {
+    expect(maxTracks(1500, 1)).toBe(1500);
   });
 });
 
@@ -96,6 +114,10 @@ describe('tileSurfaces', () => {
   it('returns the input when no cell fits', () => {
     const ss = [surf('a', 0, 0)];
     expect(tileSurfaces(ss, ['a'], area, { cols: 3, rows: 1, gap: 960 })).toBe(ss);
+  });
+  it('returns the input when the grid has too many cells to compute', () => {
+    const ss = [surf('a', 0, 0)];
+    expect(tileSurfaces(ss, ['a'], area, { cols: 10_000_000_000, rows: 1, gap: 0 })).toBe(ss);
   });
 });
 

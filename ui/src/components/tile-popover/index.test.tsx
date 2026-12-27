@@ -3,6 +3,7 @@ import { cleanup, render, screen, waitFor, within } from '@testing-library/react
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Direction } from '../../model/mapping';
+import { MAX_SPACING } from '../../model/validate-tree';
 import { TilePopover } from '.';
 
 afterEach(cleanup);
@@ -50,6 +51,41 @@ describe('TilePopover form', () => {
     const { user } = await open(3);
     await retype(user, '列', '2');
     expect(screen.getByText('マスに入らない 1 面は動きません')).toBeTruthy();
+  });
+});
+
+describe('TilePopover limits', () => {
+  const field = (label: string) => screen.getByLabelText<HTMLInputElement>(label);
+
+  it('brings a huge column count down to the largest grid it can show', async () => {
+    const { user, dialog } = await open(3);
+    await retype(user, '列', '10000000000');
+    expect(field('列').value).toBe('1000');
+    expect(cellLabels(dialog)).toHaveLength(1000);
+  });
+  it('shows the largest count on each field, given the other one', async () => {
+    const { user } = await open(4);
+    expect([field('列').max, field('行').max]).toEqual(['1000', '250']);
+    await retype(user, '行', '10000000000');
+    expect(field('行').value).toBe('250');
+    expect([field('列').max, field('行').max]).toEqual(['4', '250']);
+  });
+  it('goes back to the largest count when a larger one is typed again', async () => {
+    const { user } = await open(3);
+    await retype(user, '列', '5000');
+    await retype(user, '列', '6000');
+    expect(field('列').value).toBe('1000');
+  });
+  it('opens with one column per surface even past the usual limit', async () => {
+    const { dialog } = await open(1200);
+    expect(field('列').value).toBe('1200');
+    expect(field('列').max).toBe('1200');
+    expect(cellLabels(dialog)).toHaveLength(1200);
+  });
+  it('says the gap is too large for a huge gap', async () => {
+    const { user } = await open(3);
+    await retype(user, '間隔(px)', '1e300');
+    expect(screen.getByText('間隔が大きすぎてマスが作れません')).toBeTruthy();
   });
 });
 
@@ -135,6 +171,15 @@ describe('TilePopover for a group', () => {
     await retype(user, '間隔(px)', '2000');
     expect(screen.getByText('間隔が大きすぎてマスが作れません')).toBeTruthy();
     expect(screen.getByRole('button', { name: '適用' }).hasAttribute('disabled')).toBe(true);
+  });
+});
+
+describe('TilePopover group gap limit', () => {
+  it('keeps the gap of a single child within what a group can store', async () => {
+    const { user, onApply } = await openGroup(1, 'row');
+    await retype(user, '間隔(px)', '1e300');
+    await user.click(screen.getByRole('button', { name: '適用' }));
+    expect(onApply).toHaveBeenCalledWith({ direction: 'row', gap: MAX_SPACING });
   });
 });
 
