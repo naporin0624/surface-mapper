@@ -7,6 +7,7 @@ export type ReloaderDeps = {
   source: string;
   state: SessionState;
   applyLoad: (mapping: Mapping) => void;
+  applyReconnect: (mapping: Mapping) => void;
   adoptOverlay: (enabled: boolean) => void;
   fail: (message: string) => void;
 };
@@ -26,14 +27,14 @@ export const createReloader = (d: ReloaderDeps) => {
     return d.state.closed() || mine !== token ? null : r;
   };
 
-  const reload = async (): Promise<void> => {
+  const reloadInto = async (apply: (mapping: Mapping) => void): Promise<void> => {
     const r = await fetchPlugin();
     if (r === null) return;
     if (!r.ok) {
       d.fail(r.error);
       return;
     }
-    d.applyLoad(r.mapping);
+    apply(r.mapping);
     d.adoptOverlay(r.overlayEnabled);
   };
 
@@ -42,5 +43,10 @@ export const createReloader = (d: ReloaderDeps) => {
     if (r?.ok === true) d.adoptOverlay(r.overlayEnabled);
   };
 
-  return { reload, refreshOverlay, invalidate };
+  return {
+    reload: (): Promise<void> => reloadInto(d.applyLoad),
+    reloadAfterReconnect: (): Promise<void> => reloadInto(d.applyReconnect),
+    refreshOverlay,
+    invalidate,
+  };
 };

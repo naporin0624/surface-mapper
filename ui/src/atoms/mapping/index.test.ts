@@ -5,7 +5,7 @@ import { gn, groupOf, mapOf, sn, surf } from '../../geometry/fixtures';
 import { fakeObs, mapping, withCollections, type Collections, type FakeObs } from '../../test/fake-obs';
 import { collapsedGroupsAtom, toggleCollapsedAtom } from '../layers';
 import { lifecycleAtom } from '../lifecycle';
-import { loadGenerationAtom, selectedSourceAtom, selectSourceAtom } from '../session';
+import { connectAtom, loadGenerationAtom, selectedSourceAtom, selectSourceAtom } from '../session';
 import { localeAtom } from '../../i18n/locale';
 import { messagesAtom } from '../../i18n/messages-atom';
 import { recordNotices, shownNotices } from '../../test/notices';
@@ -430,5 +430,92 @@ describe('dispatchAtom collapsed groups', () => {
     store.set(toggleCollapsedAtom, 'g-1');
     store.set(dispatchAtom, { type: 'setGrid', size: 20 });
     expect([...store.get(collapsedGroupsAtom)]).toEqual(['g-1']);
+  });
+});
+
+describe('collapsed groups per Mapping', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  const withGroups = (...ids: string[]) => ({ ...mapOf(), groups: ids.map((id) => groupOf(id)), layers: ids.map((id) => gn(id)) });
+
+  const openWorld = async (collections: Collections) => {
+    const obs = fakeObs(mapping(10));
+    const world = withCollections(obs, collections, 'A');
+    const { store } = await mounted(obs);
+    store.sub(mappingViewAtom, noop);
+    const collapsed = (): string[] => [...store.get(collapsedGroupsAtom)];
+    const open = async (source: string): Promise<void> => {
+      store.set(selectSourceAtom, source);
+      await store.get(mappingViewAtom);
+      await store.set(activateMappingAtom);
+    };
+    await open('Map');
+    return { obs, world, store, collapsed, open };
+  };
+
+  it('leaves the same group id of another Mapping expanded, and is still there on return', async () => {
+    const { store, collapsed, open } = await openWorld({ A: { Map: withGroups('g-1'), Wall: withGroups('g-1') } });
+    store.set(toggleCollapsedAtom, 'g-1');
+    await open('Wall');
+    expect(collapsed()).toEqual([]);
+    await open('Map');
+    expect(collapsed()).toEqual(['g-1']);
+  });
+
+  it('survives an edit of a Mapping without that group', async () => {
+    const { store, collapsed, open } = await openWorld({ A: { Map: withGroups('g-1'), Wall: withGroups() } });
+    store.set(toggleCollapsedAtom, 'g-1');
+    await open('Wall');
+    store.set(dispatchAtom, { type: 'setGrid', size: 20 });
+    await open('Map');
+    expect(collapsed()).toEqual(['g-1']);
+  });
+
+  it('an edit made before the new selection has loaded forgets only ids of the Mapping still open', async () => {
+    const { store, collapsed, open } = await openWorld({ A: { Map: withGroups('g-1'), Wall: withGroups('g-2') } });
+    await open('Wall');
+    store.set(toggleCollapsedAtom, 'g-2');
+    await open('Map');
+    store.set(selectSourceAtom, 'Wall');
+    store.set(dispatchAtom, { type: 'setGrid', size: 20 });
+    expect(collapsed()).toEqual(['g-2']);
+  });
+
+  it('separates Mappings of the same name in two scene collections', async () => {
+    const { world, store, collapsed } = await openWorld({ A: { Map: withGroups('g-1') }, B: { Map: withGroups('g-1') } });
+    store.set(toggleCollapsedAtom, 'g-1');
+    world.switchTo('B');
+    await settle(1000);
+    expect(store.get(selectedSourceAtom)).toBe('Map');
+    expect(collapsed()).toEqual([]);
+    world.switchTo('A');
+    await settle(1000);
+    expect(collapsed()).toEqual(['g-1']);
+  });
+
+  it('separates Mappings of the same name in two OBS instances', async () => {
+    const { store, collapsed } = await openWorld({ A: { Map: withGroups('g-1') } });
+    store.set(toggleCollapsedAtom, 'g-1');
+    store.set(connectAtom, { url: 'ws://other:4455', password: '' });
+    await settle(1000);
+    expect(store.get(selectedSourceAtom)).toBe('Map');
+    expect(collapsed()).toEqual([]);
+  });
+
+  it('forgets a group that was deleted remotely while another Mapping was open', async () => {
+    const collections: Collections = { A: { Map: withGroups('g-1', 'g-2'), Wall: withGroups() } };
+    const { store, collapsed, open } = await openWorld(collections);
+    store.set(toggleCollapsedAtom, 'g-1');
+    store.set(toggleCollapsedAtom, 'g-2');
+    await open('Wall');
+    collections['A'] = { Map: withGroups('g-2'), Wall: withGroups() };
+    await open('Map');
+    store.set(dispatchAtom, { type: 'setGrid', size: 20 });
+    expect(collapsed()).toEqual(['g-2']);
   });
 });

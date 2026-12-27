@@ -13,6 +13,7 @@ import { createMemoryUnderlayStore } from '../../underlay/memory-store';
 import type { UnderlayKey, UnderlayStore } from '../../underlay/store';
 import { DEFAULT_URL } from '../../storage';
 import { Editor } from '../editor';
+import { UnderlayControlsView, type UnderlayView } from '.';
 
 const Mounted = () => {
   useAtomValue(lifecycleAtom);
@@ -254,5 +255,77 @@ describe('underlay controls across OBS instances', () => {
     expect(underlayImage()).toBeNull();
     await connect(DEFAULT_URL);
     expect(underlayImage()).not.toBeNull();
+  });
+});
+
+const pickButton = (): HTMLElement => screen.getByRole('button', { name: '画像…' });
+const removeButton = (): HTMLElement => screen.getByRole('button', { name: '下地を削除' });
+
+const pressRemove = async (): Promise<void> => {
+  const button = removeButton();
+  act(() => button.focus());
+  await act(async () => {
+    fireEvent.keyDown(button, { key: 'Enter' });
+    fireEvent.keyUp(button, { key: 'Enter' });
+    await vi.advanceTimersByTimeAsync(0);
+  });
+};
+
+describe('underlay controls focus in the editor', () => {
+  it('moves the focus to the image chooser after the image is removed', async () => {
+    await renderEditor();
+    await choose();
+    const openPicker = vi.spyOn(screen.getByLabelText<HTMLInputElement>('下地画像ファイル'), 'click');
+    await pressRemove();
+    expect(screen.queryByRole('button', { name: '下地を削除' })).toBeNull();
+    expect(document.activeElement).toBe(pickButton());
+    expect(openPicker).not.toHaveBeenCalled();
+  });
+
+  it('moves the focus even when the stored image cannot be deleted, because the controls still go away', async () => {
+    const failing: UnderlayStore = {
+      ...createMemoryUnderlayStore(),
+      remove: async () => {
+        throw new Error('blocked');
+      },
+    };
+    const { store } = await renderEditor(failing);
+    await choose();
+    await pressRemove();
+    expect(shownNotices(store)).toHaveLength(1);
+    expect(document.activeElement).toBe(pickButton());
+  });
+
+  it('does not take the focus when switching the Mapping hides the controls', async () => {
+    const { store } = await renderEditor();
+    await choose();
+    act(() => removeButton().focus());
+    await act(async () => {
+      store.set(selectSourceAtom, 'Other');
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(screen.queryByRole('button', { name: '下地を削除' })).toBeNull();
+    expect(document.activeElement).not.toBe(pickButton());
+  });
+});
+
+describe('underlay controls focus when the image stays', () => {
+  const noop = (): void => undefined;
+  const view = (underlay: UnderlayView | null, onRemove = noop) => <UnderlayControlsView underlay={underlay} onFile={noop} onToggle={noop} onOpacity={noop} onOpacityEnd={noop} onRemove={onRemove} />;
+
+  it('keeps the focus on the remove button', async () => {
+    const onRemove = vi.fn();
+    render(view({ visible: true, opacity: 0.6 }, onRemove));
+    await pressRemove();
+    expect(onRemove).toHaveBeenCalledTimes(1);
+    expect(document.activeElement).toBe(removeButton());
+  });
+
+  it('does not move the focus later, when the controls go away for another reason', async () => {
+    const { rerender } = render(view({ visible: true, opacity: 0.6 }));
+    await pressRemove();
+    rerender(view(null));
+    expect(screen.queryByRole('button', { name: '下地を削除' })).toBeNull();
+    expect(document.activeElement).not.toBe(pickButton());
   });
 });
