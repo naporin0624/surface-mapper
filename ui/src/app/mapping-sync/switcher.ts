@@ -109,6 +109,21 @@ const createOpener = (d: SwitcherDeps, { slot, draining, claims, isOnline }: Ope
   return { leave, open };
 };
 
+/** abandonSessions() for the sources that others have replaced under their names. */
+const createReplacement =
+  ({ slot, draining, claims }: Omit<OpenerParts, 'isOnline'>, emit: SwitcherDeps['emit']) =>
+  (sources: readonly string[]): boolean => {
+    // the overlay this dock turned on went away with the source
+    sources.forEach(claims.take);
+    const droppedOld = draining.abandonReplaced(sources);
+    const active = slot.current();
+    if (active === null || !sources.includes(active.source)) return droppedOld;
+    slot.take();
+    const dropped = active.abandonReplaced();
+    emit({ type: 'sourceChanged', source: null });
+    return dropped || droppedOld;
+  };
+
 /** Owns the active source session, the old ones still delivering their last edit, and the online flag. */
 export const createSwitcher = (d: SwitcherDeps) => {
   const slot = createActiveSlot();
@@ -155,6 +170,7 @@ export const createSwitcher = (d: SwitcherDeps) => {
     open,
     close,
     abandonAll,
+    abandonReplaced: createReplacement({ slot, draining, claims }, d.emit),
     sourceRenamed,
     overlayChanged,
     goOffline: connectivity.goOffline,

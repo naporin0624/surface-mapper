@@ -204,6 +204,13 @@ const abandon = (p: Parts): boolean => {
   return handOver(p) !== null || displaced;
 };
 
+/** abandon() for a source that was replaced under its name: the imports it owed an answer end here. */
+const abandonReplaced = (p: Parts): boolean => {
+  const lost = abandon(p);
+  p.imports.lose();
+  return lost;
+};
+
 const followOverlay = (p: Parts, overlayEnabled: boolean | undefined): void => {
   if (overlayEnabled !== undefined) p.overlay.follow(overlayEnabled);
 };
@@ -248,6 +255,7 @@ export const createSourceSession = (d: SessionDeps) => {
     /** Takes over an edit another session of this source had not delivered yet. */
     adopt: (mapping: Mapping): void => p.outbox.submit(mapping, false),
     abandon: (): boolean => abandon(p),
+    abandonReplaced: (): boolean => abandonReplaced(p),
   };
 };
 

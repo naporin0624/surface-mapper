@@ -1,0 +1,24 @@
+export type SourceUuids = ReadonlyMap<string, string>;
+
+export type UuidSighting = { uuids: SourceUuids | null; switched: boolean; interrupted: boolean };
+
+const NONE: SourceUuids = new Map();
+
+/** Which source each name stood for, to tell one that was replaced under the same name. */
+export const createSourceIdentity = () => {
+  let known = NONE;
+
+  return {
+    /** The names that now belong to another source. Without uuids nothing can be told, and after an interruption nothing stays known. */
+    follow: ({ uuids, switched, interrupted }: UuidSighting): string[] => {
+      const before = switched || (uuids === null && interrupted) ? NONE : known;
+      // a name that is missing now may come back as another source
+      known = new Map([...before, ...(uuids ?? NONE)]);
+      return [...before].flatMap(([name, uuid]) => (known.get(name) === uuid ? [] : [name]));
+    },
+    rename: (from: string, to: string): void => {
+      const uuid = known.get(from);
+      if (uuid !== undefined) known = new Map([...known, [to, uuid]]);
+    },
+  };
+};

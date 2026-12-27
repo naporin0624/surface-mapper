@@ -1,0 +1,47 @@
+import { describe, expect, it } from 'vitest';
+import { createSourceIdentity } from './source-identity';
+
+const seen = (uuids: Record<string, string> | null, { switched = false, interrupted = false } = {}) => ({ uuids: uuids === null ? null : new Map(Object.entries(uuids)), switched, interrupted });
+
+/** Knows `Map` as u1 and `Other` as u2. */
+const known = () => {
+  const identity = createSourceIdentity();
+  expect(identity.follow(seen({ Map: 'u1', Other: 'u2' }))).toEqual([]);
+  return identity;
+};
+
+describe('createSourceIdentity', () => {
+  it('tells only the names whose source was replaced', () => {
+    const identity = known();
+    expect(identity.follow(seen({ Map: 'u1', Other: 'u2' }, { interrupted: true }))).toEqual([]);
+    expect(identity.follow(seen({ Map: 'u3', Other: 'u2' }, { interrupted: true }))).toEqual(['Map']);
+    expect(identity.follow(seen({ Map: 'u3', Other: 'u2' }))).toEqual([]);
+  });
+
+  it('remembers a missing name until it comes back', () => {
+    const identity = known();
+    expect(identity.follow(seen({ Other: 'u2' }))).toEqual([]);
+    expect(identity.follow(seen({ Map: 'u3', Other: 'u2' }))).toEqual(['Map']);
+  });
+
+  it('follows a rename, and notices another source under the old name', () => {
+    const identity = known();
+    identity.rename('Map', 'Wall');
+    expect(identity.follow(seen({ Wall: 'u1', Other: 'u2' }))).toEqual([]);
+    expect(identity.follow(seen({ Wall: 'u1', Map: 'u4', Other: 'u2' }))).toEqual(['Map']);
+  });
+
+  it('starts over in another collection', () => {
+    const identity = known();
+    expect(identity.follow(seen({ Map: 'u9' }, { switched: true }))).toEqual([]);
+    expect(identity.follow(seen({ Map: 'u9', Other: 'u8' }))).toEqual([]);
+  });
+
+  it('survives an unanswered request while connected, but claims nothing after a reconnect without uuids', () => {
+    const identity = known();
+    expect(identity.follow(seen(null))).toEqual([]);
+    expect(identity.follow(seen({ Map: 'u3', Other: 'u2' }))).toEqual(['Map']);
+    expect(identity.follow(seen(null, { interrupted: true }))).toEqual([]);
+    expect(identity.follow(seen({ Map: 'u5', Other: 'u2' }))).toEqual([]);
+  });
+});

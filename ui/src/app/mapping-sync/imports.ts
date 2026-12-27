@@ -154,8 +154,12 @@ export const createImports = (d: ImportsDeps) => {
     settle(copy !== null);
   };
 
+  /** The source they were sent to is gone, and nothing can tell any more whether it took them. */
+  const lose = (): void => refuse(waiting.all(), EMPTY_RESPONSE);
+
   return {
     send,
+    lose,
     check: check.run,
     conclude,
     pending: (): boolean => waiting.all().length > 0,

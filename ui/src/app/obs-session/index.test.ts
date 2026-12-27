@@ -485,7 +485,7 @@ describe('createObsSession', () => {
       });
       await show(made, 'B', listed('Wall'));
       expect(atSwitch).toBe('Map');
-      expect(settled(made.events)).toEqual([{ type: 'listSettled', switched: true, reselected: true }]);
+      expect(settled(made.events)).toEqual([{ type: 'listSettled', switched: true, recreated: false, reselected: true }]);
     });
 
     it('abandons nothing on the first list', async () => {
@@ -692,7 +692,7 @@ describe('createObsSession', () => {
       answer(made, 'B', ['B', 'C']);
       await finish(made);
       expectKept(made);
-      expect(made.events.at(-1)).toEqual({ type: 'listSettled', switched: false, reselected: false });
+      expect(made.events.at(-1)).toEqual({ type: 'listSettled', switched: false, recreated: false, reselected: false });
     });
 
     it.each([
@@ -853,7 +853,7 @@ describe('createObsSession', () => {
       await settle(500);
       expect(made.session.getState()).toMatchObject({ paused: false, selectedSource: 'Map', sourcesError: null });
       expect(typesOf(made)).not.toContain('collectionSwitched');
-      expect(made.events.filter((e) => e.type === 'listSettled')).toEqual([{ type: 'listSettled', switched: false, reselected: false }]);
+      expect(made.events.filter((e) => e.type === 'listSettled')).toEqual([{ type: 'listSettled', switched: false, recreated: false, reselected: false }]);
       await settle(60_000);
       expect(requests(made)).toBe(2);
     });

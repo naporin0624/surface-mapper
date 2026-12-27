@@ -4,6 +4,7 @@ import type { Listing, SourcesResult } from './catalog';
 import type { ObsSessionDeps, ObsSessionEvent, ObsSessionState } from '.';
 import { createRememberedCollection } from './remembered-collection';
 import { resolveSelection } from './resolve-selection';
+import { createSourceIdentity } from './source-identity';
 
 export type SelectionDeps = {
   storage: ObsSessionDeps['storage'];
@@ -22,15 +23,25 @@ const listPatch = ({ state, result, switched, pick, remembered }: ListChange): P
 };
 
 /** A list ends the pause. */
-const resumePatch = ({ paused, resumes, generation }: ObsSessionState, switched: boolean): Pick<ObsSessionState, 'paused' | 'resumes' | 'generation'> => ({
+const resumePatch = ({ paused, resumes, generation }: ObsSessionState, switched: boolean, recreated: boolean): Pick<ObsSessionState, 'paused' | 'resumes' | 'generation'> => ({
   paused: false,
-  resumes: paused || switched ? resumes + 1 : resumes,
+  resumes: paused || switched || recreated ? resumes + 1 : resumes,
   generation: switched ? generation + 1 : generation,
 });
+
+/** Announces the sources replaced under their names; true when the selected one is among them. */
+const followIdentity =
+  (identity: ReturnType<typeof createSourceIdentity>, events: Emitter<ObsSessionEvent>) =>
+  ({ uuids }: Listing, { paused, selectedSource }: ObsSessionState, switched: boolean): boolean => {
+    const names = identity.follow({ uuids, switched, interrupted: paused });
+    if (names.length > 0) events.emit({ type: 'sourcesRecreated', names });
+    return selectedSource !== null && names.includes(selectedSource);
+  };
 
 /** The selected Mapping source: resolved from each list, remembered per scene collection when the user decides it. */
 export const createSelection = ({ storage, store, events }: SelectionDeps) => {
   const collection = createRememberedCollection({ storage, store });
+  const identity = createSourceIdentity();
   /** Chosen while paused: its collection is only known once the next list arrives. */
   let pick: string | null = null;
 
@@ -58,14 +69,14 @@ export const createSelection = ({ storage, store, events }: SelectionDeps) => {
     const state = store.get();
     const switched = collection.follow(listing);
     if (switched) events.emit({ type: 'collectionSwitched' });
+    const recreated = followIdentity(identity, events)(listing, state, switched);
     const patch = listPatch({ state, result, switched, pick, remembered: collection.recall() });
-    const origin = { url: state.settings.url, collection: collection.current()?.name ?? null };
-    const next = store.patch({ ...patch, ...resumePatch(state, switched), origin });
+    const next = store.patch({ ...patch, ...resumePatch(state, switched, recreated), origin: { url: state.settings.url, collection: collection.current()?.name ?? null } });
     settlePick(result, next.selectedSource);
     const reselected = next.selectedSource !== state.selectedSource;
     if (reselected) emitSelected();
     emitSources();
-    events.emit({ type: 'listSettled', switched, reselected });
+    events.emit({ type: 'listSettled', switched, recreated, reselected });
   };
 
   const select = (name: string | null): void => {
@@ -76,6 +87,7 @@ export const createSelection = ({ storage, store, events }: SelectionDeps) => {
   };
 
   const rename = (from: string, to: string): void => {
+    identity.rename(from, to);
     const { selectedSource, sources } = store.get();
     if (selectedSource !== from) return;
     decide(to);

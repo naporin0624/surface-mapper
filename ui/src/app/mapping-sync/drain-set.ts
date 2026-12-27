@@ -19,11 +19,18 @@ export const createDrainSet = () => {
     return dropped.includes(true);
   };
 
+  const abandonReplaced = (sources: readonly string[]): boolean => {
+    const replaced = [...sessions].filter((s) => sources.includes(s.source));
+    replaced.forEach((s) => sessions.delete(s));
+    return replaced.map((s) => s.abandonReplaced()).includes(true);
+  };
+
   return {
     add: (s: SourceSession): void => void sessions.add(s),
     remove: (s: SourceSession): void => void sessions.delete(s),
     each: (fn: (s: SourceSession) => void): void => sessions.forEach(fn),
     takeOver,
     abandonAll,
+    abandonReplaced,
   };
 };

@@ -46,6 +46,7 @@ export const fakeObs = (initial: Mapping) => {
   const { client: collectionClient, ...collectionEvents } = fakeCollectionEvents(inventory.get);
   const listInputs = vi.fn(async (): Promise<string[]> => []);
   const listMappingSources = vi.fn(async () => ({ ok: true, sources: [{ name: 'Map', width: 1920, height: 1080 }] }) as VendorResult<{ sources: { name: string; width: number; height: number }[] }>);
+  const listMappingUuids = vi.fn(async (): Promise<ReadonlyMap<string, string> | null> => null);
   const setMapping = vi.fn(async (_n: string, m: Mapping, requestId?: string) => {
     plugin.mapping = m;
     mappingChanged.get()?.('Map', m, undefined, requestId ?? null);
@@ -55,6 +56,7 @@ export const fakeObs = (initial: Mapping) => {
   const setOverlay = vi.fn(async () => ({ ok: true }) as VendorResult<{}>);
   const client: ObsClient = {
     listMappingSources,
+    listMappingUuids,
     getMapping,
     setMapping,
     setOverlay,
@@ -74,6 +76,7 @@ export const fakeObs = (initial: Mapping) => {
     plugin,
     setMapping,
     listMappingSources,
+    listMappingUuids,
     listInputs,
     dropSocket: () => close.get()?.(1006),
     changeInventory: () => inventory.get()?.(),
@@ -87,15 +90,29 @@ export type FakeObs = ReturnType<typeof fakeObs>;
 
 export type Collections = Record<string, Record<string, Mapping>>;
 
+/** One uuid per name and collection until it is renewed. */
+const fakeUuids = (collection: () => string) => {
+  const changed = new Map<string, string>();
+  const keyOf = (name: string): string => `${collection()}/${name}`;
+  const of = (name: string): string => changed.get(keyOf(name)) ?? keyOf(name);
+  return {
+    of,
+    renew: (name: string): void => void changed.set(keyOf(name), `${of(name)}+`),
+    carry: (from: string, to: string): void => void changed.set(keyOf(to), of(from)),
+  };
+};
+
 /** Makes the fake answer per scene collection: unknown names fail like the plugin's GetMapping/SetMapping. */
 export const withCollections = (obs: FakeObs, collections: Collections, initial: string) => {
   const state = { current: initial };
   const sourcesOf = (): Record<string, Mapping> => collections[state.current] ?? {};
+  const uuids = fakeUuids(() => state.current);
   const missing = (name: string) => ({ ok: false, error: `source not found: ${name}` }) as const;
 
   obs.getSceneCollection.mockImplementation(async () => state.current);
   obs.listSceneCollections.mockImplementation(async () => Object.keys(collections));
   obs.listMappingSources.mockImplementation(async () => ({ ok: true, sources: Object.keys(sourcesOf()).map((name) => ({ name, width: 1920, height: 1080 })) }));
+  obs.listMappingUuids.mockImplementation(async () => new Map(Object.keys(sourcesOf()).map((name) => [name, uuids.of(name)])));
   obs.getMapping.mockImplementation(async (name: string) => {
     const found = sourcesOf()[name];
     return found === undefined ? missing(name) : { ok: true, mapping: found, overlayEnabled: false };
@@ -117,5 +134,22 @@ export const withCollections = (obs: FakeObs, collections: Collections, initial:
     obs.finishCollectionChange();
   };
 
-  return { moveTo, switchTo };
+  /** Puts another source in the place of `name`, without any event. */
+  const recreate = (name: string, m: Mapping): void => {
+    sourcesOf()[name] = m;
+    uuids.renew(name);
+  };
+
+  /** Renames a source, which keeps its uuid, and announces it. */
+  const rename = (from: string, to: string): void => {
+    const sources = sourcesOf();
+    const moved = sources[from];
+    if (moved === undefined) return;
+    sources[to] = moved;
+    delete sources[from];
+    uuids.carry(from, to);
+    obs.renameInput(from, to);
+  };
+
+  return { moveTo, switchTo, recreate, rename };
 };
