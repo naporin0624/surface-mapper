@@ -317,6 +317,21 @@ describe('a Mapping whose uuid cannot be read after a reconnect', () => {
     expect(sent()).toEqual([['Map', 50]]);
   });
 
+  it('is not overwritten by the held edit when every request fails again after a later disconnect', async () => {
+    const { obs, world, edit, reconnect, grid, sent, notices, unconfirmed } = await opened();
+    obs.listMappingUuids.mockResolvedValue('failed');
+    obs.dropSocket();
+    await reconnect();
+    expect(notices()).toEqual([]);
+    obs.dropSocket();
+    edit(60);
+    world.recreate('Map', mapping(77));
+    await reconnect();
+    expect(sent()).toEqual([]);
+    expect(grid()).toBe(77);
+    expect(notices()).toEqual([unconfirmed]);
+  });
+
   it('does not get the edit of a Mapping left before the reconnect either, and the open one stays', async () => {
     const { obs, open, edit, sync, reconnect, sent, notices, unconfirmed } = await opened();
     obs.setMapping.mockImplementationOnce(never);
