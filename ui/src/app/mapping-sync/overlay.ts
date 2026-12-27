@@ -19,8 +19,15 @@ const overlayOff = (): OverlayState => ({ enabled: false, selectedSurfaceIds: []
 /** The flag, and whether this dock turned it on itself. */
 type Flag = { enabled: boolean; owned: boolean };
 
-/** What a toggle without an answer asked for, whether OBS has announced that value since, and whether the button waits for it. */
-type Asked = { value: boolean; announced: boolean; awaited: boolean };
+/** A toggle without an answer; the button waits for it while `awaited`. */
+type Asked = {
+  value: boolean;
+  /** OBS held the other value when asked, so taking this one is bound to be announced. */
+  changes: boolean;
+  /** What OBS was heard to hold since may be newer than this. */
+  overtaken: boolean;
+  awaited: boolean;
+};
 
 type ToggleId = symbol;
 
@@ -40,15 +47,14 @@ const createFlags = (initial: Flag, emit: (enabled: boolean) => void) => {
     if (![...unanswered.values()].some((a) => a.awaited)) show(known);
   };
 
-  const announce = (enabled: boolean): void => {
-    const asked = enabled === known.enabled ? undefined : [...unanswered].find(([, a]) => a.value === enabled && !a.announced);
-    if (asked !== undefined) unanswered.set(asked[0], { ...asked[1], announced: true });
-  };
+  const overtake = (heard: boolean): void =>
+    unanswered.forEach((a, id) => {
+      if (!a.changes || a.value === heard) unanswered.set(id, { ...a, overtaken: true });
+    });
 
-  /** An announced value may have been changed again elsewhere since. */
-  const afterAccepted = ({ value, announced }: Asked): Flag => (announced && known.enabled !== value ? known : { enabled: value, owned: value });
+  const afterAccepted = ({ value, overtaken }: Asked): Flag => (overtaken && known.enabled !== value ? known : { enabled: value, owned: value });
 
-  const ask = (id: ToggleId, value: boolean): void => void unanswered.set(id, { value, announced: false, awaited: true });
+  const ask = (id: ToggleId, value: boolean): void => void unanswered.set(id, { value, changes: value !== known.enabled, overtaken: false, awaited: true });
 
   return {
     shown: (): Flag => shown,
@@ -71,14 +77,16 @@ const createFlags = (initial: Flag, emit: (enabled: boolean) => void) => {
     },
     /** OBS holds this value now. */
     learn: (next: Flag): void => {
-      announce(next.enabled);
+      overtake(next.enabled);
       known = next;
       settle();
     },
     known: (): Flag => known,
-    /** The answers may never come: whatever is learned next is shown at once. */
+    /** The answers may never come: whatever is learned next is shown at once, and those lost before are given up. */
     stopWaiting: (): void => {
-      unanswered.forEach((a, id) => unanswered.set(id, { ...a, awaited: false }));
+      const lost = [...unanswered].filter(([, a]) => a.awaited);
+      unanswered.clear();
+      lost.forEach(([id, a]) => unanswered.set(id, { ...a, awaited: false }));
       known = { ...known, owned: known.owned || shown.owned };
     },
   };

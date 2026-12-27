@@ -4,6 +4,7 @@ import { fakeObs, mapping } from '../../test/fake-obs';
 import { createMappingSync } from '.';
 
 const REFUSED = { ok: false, error: 'refused' } as const;
+const NOT_READY = { ok: false, error: 'not ready', notReady: true } as const;
 
 const settle = async (ms = 0): Promise<void> => {
   await vi.advanceTimersByTimeAsync(ms);
@@ -11,16 +12,22 @@ const settle = async (ms = 0): Promise<void> => {
 
 /** `Map` open next to `Other`; each toggle waits until the plugin takes or refuses it. */
 const mount = async (initial = false) => {
-  const plugin = { on: initial };
+  const plugin: { on: boolean; answers: 'late' | 'not ready' | 'at once' } = { on: initial, answers: 'late' };
   const requests: { enabled: boolean; answer: (r: VendorResult<{}>) => void }[] = [];
   const listeners = new Set<(name: string, enabled: boolean) => void>();
+  const announce = (enabled: boolean): void => listeners.forEach((cb) => cb('Map', enabled));
   const setFlag = (enabled: boolean): void => {
     if (plugin.on === enabled) return;
     plugin.on = enabled;
-    listeners.forEach((cb) => cb('Map', enabled));
+    announce(enabled);
   };
   const setOverlay = async (_name: string, { enabled }: OverlayState): Promise<VendorResult<{}>> => {
     if (enabled === undefined) return { ok: true };
+    if (plugin.answers === 'not ready') return NOT_READY;
+    if (plugin.answers === 'at once') {
+      setFlag(enabled);
+      return { ok: true };
+    }
     const answer = Promise.withResolvers<VendorResult<{}>>();
     requests.push({ enabled, answer: answer.resolve });
     return answer.promise;
@@ -57,10 +64,13 @@ const mount = async (initial = false) => {
   };
   return {
     sync,
+    plugin,
     errors,
     /** Every value the button went through. */
     shown,
     changeElsewhere: setFlag,
+    /** An OverlayChanged that comes apart from the answer. */
+    announce,
     enabled: (): boolean => sync.getState().overlayEnabled,
     press: (...values: boolean[]): void => values.forEach((v) => sync.setOverlay(v)),
     accept: async (): Promise<void> => {
@@ -80,6 +90,8 @@ const mount = async (initial = false) => {
       next().answer(REFUSED);
       await settle();
     },
+    /** The oldest request will never be answered. */
+    forgetRequest: (): void => void next(),
     /** What leaving the Mapping asks of its overlay. */
     leave: async (): Promise<boolean[]> => {
       sync.open('Other', await sync.load('Other'));
@@ -210,6 +222,110 @@ describe('overlay toggles answered late', () => {
     await w.accept();
     expect(w.enabled()).toBe(true);
     expect(await w.leave()).toEqual([false]);
+  });
+
+  it('follows another dock that turned it on after a press that changed nothing', async () => {
+    const w = await mount();
+    w.press(true, false);
+    await w.refuse();
+    w.announce(true);
+    await w.acceptQuietly();
+    expect(w.enabled()).toBe(true);
+    expect(await w.leave()).toEqual([]);
+  });
+
+  const lostOnce = async () => {
+    const w = await mount();
+    w.press(true);
+    w.sync.goOffline();
+    await w.sync.reconnect();
+    w.forgetRequest();
+    expect(w.enabled()).toBe(false);
+    return w;
+  };
+
+  it('follows another dock that turned it off again, also after an earlier answer was lost', async () => {
+    const w = await lostOnce();
+    w.press(true);
+    w.announce(true);
+    w.announce(false);
+    await w.acceptQuietly();
+    expect(w.enabled()).toBe(false);
+  });
+
+  it('ends off when both events of on and off come before their answers, also after an earlier answer was lost', async () => {
+    const w = await lostOnce();
+    w.press(true, false);
+    w.announce(true);
+    w.announce(false);
+    await w.acceptQuietly();
+    await w.acceptQuietly();
+    expect(w.enabled()).toBe(false);
+    expect(await w.leave()).toEqual([]);
+  });
+
+  it('ends off when the answer for off overtakes its event', async () => {
+    const w = await mount();
+    w.press(true, false);
+    w.announce(true);
+    await w.acceptQuietly();
+    await w.acceptQuietly();
+    w.announce(false);
+    expect(w.enabled()).toBe(false);
+    expect(await w.leave()).toEqual([]);
+  });
+
+  it('owns what it turned on when a value read before the press arrives in between', async () => {
+    const w = await mount();
+    const reloaded = w.sync.reload();
+    w.press(true);
+    await reloaded;
+    await w.acceptQuietly();
+    w.announce(true);
+    expect(w.shown).toEqual([true]);
+    expect(await w.leave()).toEqual([false]);
+  });
+
+  describe.each([false, true])('while OBS is not ready, starting from %s', (initial) => {
+    const pressedTwice = async () => {
+      const w = await mount(initial);
+      w.plugin.answers = 'not ready';
+      w.press(!initial);
+      await settle(1000);
+      w.press(initial);
+      return w;
+    };
+
+    it('goes back to what OBS holds once both presses are given up', async () => {
+      const w = await pressedTwice();
+      await settle(10_000);
+      expect(w.enabled()).toBe(initial);
+      expect(w.errors).toEqual(['not ready', 'not ready']);
+      w.plugin.answers = 'late';
+      expect(await w.leave()).toEqual([]);
+    });
+
+    it.each([
+      ['the second press first', 1000],
+      ['only the second press', 3000],
+    ])('ends as OBS does when it takes %s', async (_case, ms) => {
+      const w = await pressedTwice();
+      await settle(ms);
+      w.plugin.answers = 'at once';
+      await settle(10_000);
+      expect(w.enabled()).toBe(initial);
+      expect(w.enabled()).toBe(w.plugin.on);
+    });
+
+    it('goes back after a single press is given up', async () => {
+      const w = await mount(initial);
+      w.plugin.answers = 'not ready';
+      w.press(!initial);
+      await settle(10_000);
+      expect(w.enabled()).toBe(initial);
+      w.plugin.answers = 'late';
+      expect(await w.leave()).toEqual([]);
+    });
   });
 
   it('says nothing about a refusal after it was closed', async () => {
