@@ -19,6 +19,7 @@ export const sourcesErrorAtom = atom((get) => get(sessionStateAtom).sourcesError
 export const inputsAtom = atom((get) => get(sessionStateAtom).inputs);
 export const selectedSourceAtom = atom((get) => get(sessionStateAtom).selectedSource);
 export const sourceUuidsAtom = atom((get) => get(sessionStateAtom).uuids);
+export const sourceArrivalsAtom = atom((get) => get(sessionStateAtom).arrivals);
 export const originAtom = atom((get) => get(sessionStateAtom).origin);
 export const pausedAtom = atom((get) => get(sessionStateAtom).paused);
 export const stalledAtom = atom((get) => get(sessionStateAtom).stalled);

@@ -4,9 +4,9 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { Provider, useAtomValue } from 'jotai';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { lifecycleAtom } from '../../atoms/lifecycle';
-import { selectSourceAtom } from '../../atoms/session';
+import { selectSourceAtom, sourceUuidsAtom } from '../../atoms/session';
 import { messagesAtom } from '../../i18n/messages-atom';
-import { fakeObs, mapping, withCollections, type Collections } from '../../test/fake-obs';
+import { fakeObs, mapping, withCollections, type Collections, type FakeObs } from '../../test/fake-obs';
 import { recordNotices } from '../../test/notices';
 import { buildStore } from '../../test/store-harness';
 import { Editor } from '.';
@@ -18,10 +18,11 @@ const Mounted = () => {
 
 const tick = (ms = 0) => act(() => vi.advanceTimersByTimeAsync(ms));
 
-const setup = async () => {
+const setup = async (prepare: (obs: FakeObs) => unknown = () => undefined) => {
   const collections: Collections = { A: { Map: mapping(10), Other: mapping(20) }, B: { Map: mapping(40) } };
   const obs = fakeObs(mapping(10));
   const world = withCollections(obs, collections, 'A');
+  prepare(obs);
   const { store, instances } = buildStore(obs);
   const toasts = recordNotices(store);
   render(
@@ -36,7 +37,7 @@ const setup = async () => {
   /** Without any event, as `world.recreate`. */
   const removeMap = (): void => void delete collections['A']?.['Map'];
   const written = () => obs.setMapping.mock.calls.map(([name, m]) => [name, m.grid.size]);
-  return { obs, world, removeMap, select, instances, toasts, written, t: store.get(messagesAtom) };
+  return { obs, store, world, removeMap, select, instances, toasts, written, t: store.get(messagesAtom) };
 };
 
 type Made = Awaited<ReturnType<typeof setup>>;
@@ -187,6 +188,79 @@ describe('Editor import when the Mapping is recreated while the resolution misma
     await recreate(made);
     await act(async () => fireEvent.click(screen.getByRole('button', { name: made.t.importOverwrite })));
     await tick();
+    expect(made.written()).toEqual([]);
+    expect(made.toasts()).toEqual([made.t.errorImportTargetChanged]);
+  });
+});
+
+const setupUnknown = async (): Promise<Made> => {
+  const made = await setup((obs) => obs.listMappingUuids.mockResolvedValueOnce('failed'));
+  expect(made.store.get(sourceUuidsAtom).size).toBe(0);
+  return made;
+};
+
+const createInput = async (made: Made, name: string): Promise<void> => {
+  await act(async () => made.obs.createInput(name));
+  await tick();
+  expect(made.store.get(sourceUuidsAtom).has('Map')).toBe(true);
+};
+
+const takeovers: [string, (made: Made) => Promise<void>][] = [
+  [
+    'was recreated',
+    async (made) => {
+      made.world.recreate('Map', mapping(77));
+      await createInput(made, 'Map');
+    },
+  ],
+  [
+    'gave its name to another one',
+    async (made) => {
+      await act(async () => made.world.rename('Map', 'Old'));
+      await act(async () => made.world.rename('Other', 'Map'));
+      await made.select('Map');
+      await tick();
+    },
+  ],
+  [
+    'may have been recreated while disconnected',
+    async (made) => {
+      await act(async () => made.obs.dropSocket());
+      made.world.recreate('Map', mapping(77));
+      await tick(500);
+    },
+  ],
+];
+
+describe('Editor import into a Mapping whose uuid is not known yet', () => {
+  useEnvironment();
+
+  it('goes on when the uuid becomes known while the file is read', async () => {
+    const made = await setupUnknown();
+    const file = await pickSlowFile(made);
+    await createInput(made, 'Camera');
+    await file.finish(sameSize);
+    expect(made.written()).toEqual([['Map', 70]]);
+    expect(made.toasts()).toEqual([]);
+  });
+
+  it('goes on when the uuid becomes known while the resolution mismatch is shown', async () => {
+    const made = await setupUnknown();
+    const file = await pickSlowFile(made);
+    await file.finish(otherSize);
+    await createInput(made, 'Camera');
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: made.t.importOverwrite })));
+    await tick();
+    expect(made.written()).toEqual([['Map', 70]]);
+    expect(made.toasts()).toEqual([]);
+  });
+
+  it.each(takeovers)('writes nothing when the Mapping %s meanwhile', async (_name, change) => {
+    const made = await setupUnknown();
+    const file = await pickSlowFile(made);
+    await change(made);
+    expect(made.store.get(sourceUuidsAtom).has('Map')).toBe(true);
+    await file.finish(sameSize);
     expect(made.written()).toEqual([]);
     expect(made.toasts()).toEqual([made.t.errorImportTargetChanged]);
   });

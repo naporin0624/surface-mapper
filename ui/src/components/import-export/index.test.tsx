@@ -16,7 +16,9 @@ const trigger = () => screen.getByRole('button', { name: 'インポート' });
 /** As after the file chooser: the focus is still on Import when the file arrives. */
 const openDialog = async (onApply = vi.fn(async () => true)) => {
   const user = userEvent.setup();
-  render(<ImportExport mapping={mapping(10)} target={{ source: 'Map', generation: 0, uuid: null }} onConfirmTarget={() => true} onApply={onApply} onError={vi.fn()} onExported={vi.fn()} />);
+  render(
+    <ImportExport mapping={mapping(10)} target={{ source: 'Map', generation: 0, uuid: null, arrival: 0 }} onConfirmTarget={() => true} onApply={onApply} onError={vi.fn()} onExported={vi.fn()} />,
+  );
   act(() => trigger().focus());
   const json = JSON.stringify({ ...mapping(10), canvas: { width: 1280, height: 720 } });
   await act(async () => {
@@ -63,7 +65,7 @@ describe('ImportExport unreadable file', () => {
     });
   const setup = () => {
     const spies = { onConfirmTarget: vi.fn(() => true), onApply: vi.fn(async () => true), onError: vi.fn(), onExported: vi.fn() };
-    render(<ImportExport mapping={mapping(10)} target={{ source: 'Map', generation: 0, uuid: null }} {...spies} />);
+    render(<ImportExport mapping={mapping(10)} target={{ source: 'Map', generation: 0, uuid: null, arrival: 0 }} {...spies} />);
     return spies;
   };
 
@@ -91,7 +93,7 @@ describe('ImportExport export', () => {
     render(
       <ImportExport
         mapping={mapping(10)}
-        target={{ source: 'Map', generation: 0, uuid: null }}
+        target={{ source: 'Map', generation: 0, uuid: null, arrival: 0 }}
         onConfirmTarget={() => true}
         onApply={vi.fn(async () => true)}
         onError={vi.fn()}

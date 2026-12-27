@@ -102,6 +102,7 @@ const reportSync =
 
 const watchObs = (session: ObsSession, sync: MappingSync): (() => void)[] => [
   session.client.onInventoryChanged(session.inventoryChanged),
+  session.client.onInputCreated(session.inputCreated),
   session.client.onInputRenamed((from, to) => {
     session.renameSource(from, to);
     sync.renameInput(from, to);

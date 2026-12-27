@@ -310,3 +310,53 @@ describe('MaskFields flat surface', () => {
     expect(screen.queryByText(/が 0 の間は/)).toBeNull();
   });
 });
+
+describe('MaskFields shape by keyboard', () => {
+  const drawn: Mask = {
+    type: 'polygon',
+    points: [
+      [0, 0],
+      [1, 0.2],
+      [0.3, 1],
+    ],
+  };
+  const radio = (name: string) => screen.getByRole('radio', { name });
+  const focusPolygon = () => {
+    const dispatch = mount(drawn);
+    radio('多角形').focus();
+    return { user: userEvent.setup(), dispatch };
+  };
+
+  it('only moves the focus with the arrow keys, keeping the drawn polygon', async () => {
+    const { user, dispatch } = focusPolygon();
+    await user.keyboard('{ArrowLeft}');
+    expect(document.activeElement).toBe(radio('円'));
+    await user.keyboard('{ArrowRight}');
+    expect(document.activeElement).toBe(radio('多角形'));
+    expect(dispatch).not.toHaveBeenCalled();
+  });
+  it.each([
+    ['Space', ' '],
+    ['Enter', '{Enter}'],
+  ])('chooses the focused kind with %s', async (_, key) => {
+    const { user, dispatch } = focusPolygon();
+    await user.keyboard('{ArrowLeft}');
+    await user.keyboard(key);
+    expect(dispatch.mock.calls).toEqual([[{ type: 'setMask', surfaceId: 'a', mask: initialMask('ellipse') }]]);
+  });
+});
+
+describe('MaskFields section', () => {
+  const section = () => within(screen.getByRole('group', { name: '形' }));
+
+  it('names the group that holds the kind, the edit button and the vertex fields', () => {
+    mount(polygon, { surfaceId: 'a', vertex: 1 });
+    expect(section().getAllByRole('radio')).toHaveLength(3);
+    expect(section().getByRole('button', { name: '編集を終える' })).toBeTruthy();
+    expect(section().getByRole('group', { name: '頂点 2' })).toBeTruthy();
+  });
+  it('holds the ellipse fields too', () => {
+    mount(ellipse);
+    expect(section().getByRole('group', { name: '円' })).toBeTruthy();
+  });
+});

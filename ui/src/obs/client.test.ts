@@ -243,6 +243,15 @@ describe('obs client', () => {
     expect(f.call).toHaveBeenCalledWith('GetInputList', { inputKind: 'surface_mapper_source' });
   });
 
+  it('listInputs tells an OBS without inputs from a request that failed', async () => {
+    const f = fakeSocket();
+    f.call.mockResolvedValueOnce({ inputs: [] });
+    expect(await createClient(f.socket).listInputs()).toEqual([]);
+    f.call.mockRejectedValueOnce(new Error('not ready'));
+    vi.spyOn(console, 'warn').mockImplementationOnce(() => undefined);
+    expect(await createClient(f.socket).listInputs()).toBeNull();
+  });
+
   it('listMappingUuids tells an OBS that names no uuids from a request that failed', async () => {
     const f = fakeSocket();
     f.call.mockResolvedValueOnce({ inputs: [{ inputName: 'Map' }] });
@@ -263,6 +272,16 @@ describe('obs client', () => {
     off();
     f.emit(event, { sceneCollectionName: 'Live' });
     expect(cb).toHaveBeenCalledTimes(1);
+    expect(f.listenerCount()).toBe(0);
+  });
+
+  it('onInputCreated reports the name', () => {
+    const f = fakeSocket();
+    const cb = vi.fn();
+    const off = createClient(f.socket).onInputCreated(cb);
+    f.emit('InputCreated', { inputName: 'Map', inputUuid: 'u1', inputKind: 'surface_mapper_source' });
+    expect(cb).toHaveBeenCalledWith('Map');
+    off();
     expect(f.listenerCount()).toBe(0);
   });
 

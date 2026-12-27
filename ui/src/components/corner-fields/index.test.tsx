@@ -221,3 +221,14 @@ describe('CornerFields shape warning', () => {
     expect(screen.getByRole('status').textContent).toBe(notConvex);
   });
 });
+
+describe('CornerFields section', () => {
+  it('names the group that holds the corners, the chosen position and the status', async () => {
+    const user = mount();
+    await user.click(radio('左上'));
+    const section = within(screen.getByRole('group', { name: '角' }));
+    expect(section.getAllByRole('radio')).toHaveLength(5);
+    expect(section.getByRole('group', { name: '左上の角' })).toBeTruthy();
+    expect(section.getByRole('status')).toBeTruthy();
+  });
+});

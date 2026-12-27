@@ -18,6 +18,21 @@ const listenerSlot = <F>() => {
   };
 };
 
+const fakeInventory = () => {
+  const changed = listenerSlot<() => void>();
+  const created = listenerSlot<(name: string) => void>();
+  return {
+    client: { onInventoryChanged: changed.listen, onInputCreated: created.listen },
+    listener: changed.get,
+    changeInventory: (): void => changed.get()?.(),
+    createInput: (name: string): void => {
+      changed.get()?.();
+      created.get()?.(name);
+    },
+    watchingInventory: (): boolean => changed.get() !== null,
+  };
+};
+
 const fakeCollectionEvents = (inventory: () => (() => void) | null) => {
   const changing = listenerSlot<() => void>();
   const changed = listenerSlot<() => void>();
@@ -42,8 +57,8 @@ export const fakeObs = (initial: Mapping) => {
   const plugin = { mapping: initial };
   const close = listenerSlot<(code: number) => void>();
   const mappingChanged = listenerSlot<MappingChangedHandler>();
-  const inventory = listenerSlot<() => void>();
-  const { client: collectionClient, ...collectionEvents } = fakeCollectionEvents(inventory.get);
+  const { client: inventoryClient, listener: inventoryListener, ...inventory } = fakeInventory();
+  const { client: collectionClient, ...collectionEvents } = fakeCollectionEvents(inventoryListener);
   const listInputs = vi.fn(async (): Promise<string[]> => []);
   const listMappingSources = vi.fn(async () => ({ ok: true, sources: [{ name: 'Map', width: 1920, height: 1080 }] }) as VendorResult<{ sources: { name: string; width: number; height: number }[] }>);
   const listMappingUuids = vi.fn(async (): Promise<ReadonlyMap<string, string> | null | 'failed'> => null);
@@ -64,7 +79,7 @@ export const fakeObs = (initial: Mapping) => {
     listInputs,
     onMappingChanged: mappingChanged.listen,
     onOverlayChanged: () => () => undefined,
-    onInventoryChanged: inventory.listen,
+    ...inventoryClient,
     ...collectionClient,
   };
   const connection: ObsConnection = { client, connect: async () => undefined, disconnect: async () => undefined, onClose: close.listen };
@@ -79,9 +94,8 @@ export const fakeObs = (initial: Mapping) => {
     listMappingUuids,
     listInputs,
     dropSocket: () => close.get()?.(1006),
-    changeInventory: () => inventory.get()?.(),
+    ...inventory,
     ...collectionEvents,
-    watchingInventory: () => inventory.get() !== null,
     emit: (m: Mapping, requestId: string | null = null) => mappingChanged.get()?.('Map', m, undefined, requestId),
   };
 };
