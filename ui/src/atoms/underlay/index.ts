@@ -1,11 +1,11 @@
 import { atom, type Getter, type Setter } from 'jotai';
-import { atomWithLazy } from 'jotai/utils';
+import { atomWithLazy, selectAtom } from 'jotai/utils';
 import { messagesAtom } from '../../i18n/messages-atom';
-import { createIdbUnderlayStore, type UnderlaySettings, type UnderlayStore } from '../../underlay/store';
-import { selectedSourceAtom } from '../session';
+import { createIdbUnderlayStore, type UnderlayKey, type UnderlaySettings, type UnderlayStore } from '../../underlay/store';
+import { originAtom, selectedSourceAtom } from '../session';
 import { reportErrorAtom } from '../toast';
 
-export type UnderlayState = { kind: 'none'; source: string | null } | { kind: 'image'; source: string; blob: Blob; url: string; visible: boolean; opacity: number };
+export type UnderlayState = { kind: 'none'; key: UnderlayKey | null } | { kind: 'image'; key: UnderlayKey; blob: Blob; url: string; visible: boolean; opacity: number };
 
 export type UnderlayDeps = { store: UnderlayStore; createUrl: (blob: Blob) => string; revokeUrl: (url: string) => void };
 
@@ -18,15 +18,26 @@ export const underlayDepsAtom = atomWithLazy<UnderlayDeps>(() => ({
   revokeUrl: (url) => URL.revokeObjectURL(url),
 }));
 
-const stateAtom = atom<UnderlayState>({ kind: 'none', source: null });
+const stateAtom = atom<UnderlayState>({ kind: 'none', key: null });
 const generationAtom = atom(0);
 
 export const underlayAtom = atom((get) => get(stateAtom));
 
+const sameKey = (a: UnderlayKey | null, b: UnderlayKey | null): boolean => a?.url === b?.url && a?.collection === b?.collection && a?.source === b?.source;
+
+const selectedKeyAtom = atom((get): UnderlayKey | null => {
+  const origin = get(originAtom);
+  const source = get(selectedSourceAtom);
+  return origin === null || source === null ? null : { ...origin, source };
+});
+
+/** Which underlay the editor is showing; stays the same object while lists of the same collection arrive. */
+export const underlayKeyAtom = selectAtom(selectedKeyAtom, (key) => key, sameKey);
+
 /** The underlay for the source the editor is showing; never another source's leftover. */
 export const currentUnderlayAtom = atom((get): UnderlayState | null => {
   const state = get(stateAtom);
-  return state.source === get(selectedSourceAtom) ? state : null;
+  return sameKey(state.key, get(underlayKeyAtom)) ? state : null;
 });
 
 const nextGeneration = (get: Getter, set: Setter): number => {
@@ -42,12 +53,12 @@ const replaceState = (get: Getter, set: Setter, next: UnderlayState): void => {
 };
 
 /** Shows the blob; a failing createObjectURL leaves the source empty and toasts instead of throwing. */
-const showImage = (get: Getter, set: Setter, source: string, blob: Blob, settings: UnderlaySettings): boolean => {
+const showImage = (get: Getter, set: Setter, key: UnderlayKey, blob: Blob, settings: UnderlaySettings): boolean => {
   try {
-    replaceState(get, set, { kind: 'image', source, blob, url: get(underlayDepsAtom).createUrl(blob), ...settings });
+    replaceState(get, set, { kind: 'image', key, blob, url: get(underlayDepsAtom).createUrl(blob), ...settings });
     return true;
   } catch {
-    replaceState(get, set, { kind: 'none', source });
+    replaceState(get, set, { kind: 'none', key });
     set(reportErrorAtom, get(messagesAtom).underlayShowFailed);
     return false;
   }
@@ -63,36 +74,36 @@ const attempt = async <T>(set: Setter, message: string, run: () => Promise<T>): 
   }
 };
 
-export const loadUnderlayAtom = atom(null, async (get, set, source: string | null): Promise<void> => {
+export const loadUnderlayAtom = atom(null, async (get, set, key: UnderlayKey | null): Promise<void> => {
   const current = get(stateAtom);
-  if (current.kind === 'image' && current.source === source) return;
+  if (current.kind === 'image' && sameKey(current.key, key)) return;
   const generation = nextGeneration(get, set);
-  replaceState(get, set, { kind: 'none', source });
-  if (source === null) return;
-  const stored = await attempt(set, get(messagesAtom).underlayLoadFailed, () => get(underlayDepsAtom).store.load(source));
+  replaceState(get, set, { kind: 'none', key });
+  if (key === null) return;
+  const stored = await attempt(set, get(messagesAtom).underlayLoadFailed, () => get(underlayDepsAtom).store.load(key));
   if (stored === undefined || stored === null || generation !== get(generationAtom)) return;
-  showImage(get, set, source, stored.blob, stored);
+  showImage(get, set, key, stored.blob, stored);
 });
 
-export const chooseUnderlayAtom = atom(null, async (get, set, source: string, file: File): Promise<void> => {
+export const chooseUnderlayAtom = atom(null, async (get, set, key: UnderlayKey, file: File): Promise<void> => {
   nextGeneration(get, set);
-  if (!showImage(get, set, source, file, DEFAULT_SETTINGS)) return;
-  await attempt(set, get(messagesAtom).underlaySaveFailed, () => get(underlayDepsAtom).store.saveImage(source, { blob: file, ...DEFAULT_SETTINGS }));
+  if (!showImage(get, set, key, file, DEFAULT_SETTINGS)) return;
+  await attempt(set, get(messagesAtom).underlaySaveFailed, () => get(underlayDepsAtom).store.saveImage(key, { blob: file, ...DEFAULT_SETTINGS }));
 });
 
 export const removeUnderlayAtom = atom(null, async (get, set): Promise<void> => {
-  const { source } = get(stateAtom);
+  const { key } = get(stateAtom);
   nextGeneration(get, set);
-  replaceState(get, set, { kind: 'none', source });
-  if (source === null) return;
-  await attempt(set, get(messagesAtom).underlayRemoveFailed, () => get(underlayDepsAtom).store.remove(source));
+  replaceState(get, set, { kind: 'none', key });
+  if (key === null) return;
+  await attempt(set, get(messagesAtom).underlayRemoveFailed, () => get(underlayDepsAtom).store.remove(key));
 });
 
 const saveSettings = async (get: Getter, set: Setter): Promise<void> => {
   const state = get(stateAtom);
   if (state.kind !== 'image') return;
   const { visible, opacity } = state;
-  await attempt(set, get(messagesAtom).underlaySettingsFailed, () => get(underlayDepsAtom).store.saveSettings(state.source, { visible, opacity }));
+  await attempt(set, get(messagesAtom).underlaySettingsFailed, () => get(underlayDepsAtom).store.saveSettings(state.key, { visible, opacity }));
 };
 
 /** Live preview while dragging; nothing is written until commitUnderlayOpacityAtom. */

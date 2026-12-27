@@ -6,8 +6,17 @@ import { EyeIcon, ImageIcon, TrashIcon } from '@naporin0624/ui/icons';
 import { RangeField } from '@naporin0624/ui/range-field';
 import { ToggleIconButton } from '@naporin0624/ui/toggle-icon-button';
 import { useT } from '../../i18n/use-t';
-import { selectedSourceAtom } from '../../atoms/session';
-import { chooseUnderlayAtom, currentUnderlayAtom, loadUnderlayAtom, commitUnderlayOpacityAtom, removeUnderlayAtom, setUnderlayOpacityAtom, toggleUnderlayAtom } from '../../atoms/underlay';
+import {
+  chooseUnderlayAtom,
+  currentUnderlayAtom,
+  loadUnderlayAtom,
+  commitUnderlayOpacityAtom,
+  removeUnderlayAtom,
+  setUnderlayOpacityAtom,
+  toggleUnderlayAtom,
+  underlayKeyAtom,
+} from '../../atoms/underlay';
+import type { UnderlayKey } from '../../underlay/store';
 import { groupCls, hiddenInputCls, opacityCls, tagCls } from './styles.css';
 
 export type UnderlayView = { visible: boolean; opacity: number };
@@ -67,29 +76,29 @@ export const UnderlayControlsView = ({ underlay, onFile, ...handlers }: ViewProp
   );
 };
 
-const useLoadOnSourceChange = (source: string | null): void => {
+const useLoadOnKeyChange = (key: UnderlayKey | null): void => {
   const load = useSetAtom(loadUnderlayAtom);
   useEffect(() => {
     // USEEFFECT_JUSTIFICATION: reading IndexedDB is a command, so it must not run in a getter.
-    void load(source);
-  }, [source, load]);
+    void load(key);
+  }, [key, load]);
 };
 
 /** Toolbar group for the editor-only underlay image of the selected source. */
 export const UnderlayControls = () => {
-  const source = useAtomValue(selectedSourceAtom);
+  const key = useAtomValue(underlayKeyAtom);
   const current = useAtomValue(currentUnderlayAtom);
   const choose = useSetAtom(chooseUnderlayAtom);
   const toggle = useSetAtom(toggleUnderlayAtom);
   const setOpacity = useSetAtom(setUnderlayOpacityAtom);
   const commit = useSetAtom(commitUnderlayOpacityAtom);
   const remove = useSetAtom(removeUnderlayAtom);
-  useLoadOnSourceChange(source);
+  useLoadOnKeyChange(key);
 
   return (
     <UnderlayControlsView
       underlay={current?.kind === 'image' ? current : null}
-      onFile={(file) => source !== null && void choose(source, file)}
+      onFile={(file) => key !== null && void choose(key, file)}
       onToggle={() => void toggle()}
       onOpacity={setOpacity}
       onOpacityEnd={(opacity) => void commit(opacity)}
