@@ -72,7 +72,7 @@ const followSession =
       case 'connChanged':
         return followConnection(session, sync, e.conn.kind === 'open');
       case 'collectionSwitched':
-        return reportDiscarded(set, sync.abandonAll(), switchText(e.reason));
+        return reportDiscarded(set, e.reason === 'origin' ? sync.abandonOrigin() : sync.abandonAll(), switchText(e.reason));
       case 'sourcesRecreated':
         return reportDiscarded(set, sync.abandonReplaced(e.names), DISCARDED_RECREATED);
       case 'sourcesUnconfirmed':

@@ -83,6 +83,8 @@ const importer =
 const createAbandons = (switcher: ReturnType<typeof createSwitcher>, isDisposed: () => boolean) => ({
   /** Closes every session. */
   abandonAll: (): boolean => !isDisposed() && switcher.abandonAll(),
+  /** abandonAll() for a move to another OBS, where a source of the same name is not the one whose overlay this dock turned on. */
+  abandonOrigin: (): boolean => !isDisposed() && switcher.abandonOrigin(),
   /** abandonAll() for the sources of these names only, which other sources have replaced. */
   abandonReplaced: (sources: readonly string[]): boolean => !isDisposed() && switcher.abandonReplaced(sources),
   /** abandonAll() for the sources missing from this complete list. */

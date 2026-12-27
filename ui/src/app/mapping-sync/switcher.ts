@@ -117,6 +117,19 @@ const createOpener = (d: SwitcherDeps, { slot, draining, claims, isOnline }: Ope
   return { leave, open };
 };
 
+/** Closes every session without sending; what differs is whether the overlays turned on here can be met again. */
+const createDepartures = ({ slot, draining, claims }: Omit<OpenerParts, 'isOnline'>, emit: SwitcherDeps['emit']) => ({
+  abandonAll: (): boolean => {
+    const active = slot.current();
+    if (active?.ownsOverlay() === true) claims.keep(active.source());
+    return abandonSessions(slot.take(), draining, emit);
+  },
+  abandonOrigin: (): boolean => {
+    claims.forgetAll();
+    return abandonSessions(slot.take(), draining, emit);
+  },
+});
+
 /** abandonSessions() for the sources that others have replaced under their names. */
 const createReplacement =
   ({ slot, draining, claims }: Omit<OpenerParts, 'isOnline'>, emit: SwitcherDeps['emit']) =>
@@ -182,12 +195,6 @@ export const createSwitcher = (d: SwitcherDeps) => {
     d.emit({ type: 'sourceChanged', source: null });
   };
 
-  const abandonAll = (): boolean => {
-    const active = slot.current();
-    if (active?.ownsOverlay() === true) claims.keep(active.source());
-    return abandonSessions(slot.take(), draining, d.emit);
-  };
-
   const abandonReplaced = createReplacement({ slot, draining, claims }, d.emit);
 
   /** An overlay turned off elsewhere is no longer this dock's, even with no session open under its name. */
@@ -209,7 +216,7 @@ export const createSwitcher = (d: SwitcherDeps) => {
     isOnline: connectivity.isOnline,
     open,
     close,
-    abandonAll,
+    ...createDepartures({ slot, draining, claims }, d.emit),
     abandonReplaced,
     abandonRemoved: createRemoval({ slot, draining }, abandonReplaced),
     abandonUnsent: createUnsentRemoval({ slot, draining, claims }, abandonReplaced),
