@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { localeAtom, type Locale } from '../../i18n/locale';
-import { fakeObs, mapping, withCollections } from '../../test/fake-obs';
+import type { Mapping } from '../../model/mapping';
+import { fakeObs, mapping, withCollections, type Collections } from '../../test/fake-obs';
 import { recordNotices } from '../../test/notices';
 import { buildStore, settle } from '../../test/store-harness';
 import { activateMappingAtom, dispatchAtom, importAtom, mappingViewAtom } from '../mapping';
@@ -13,7 +14,8 @@ const noop = (): void => undefined;
 
 /** `Map` open in collection A; B also has a `Map`. */
 const opened = async (locale: Locale) => {
-  const collections = { A: { Map: mapping(10), Other: mapping(20) } as Record<string, ReturnType<typeof mapping>>, B: { Map: mapping(40) } };
+  const sources: Record<string, Mapping> = { Map: mapping(10), Other: mapping(20) };
+  const collections: Collections = { A: sources, B: { Map: mapping(40) } };
   const obs = fakeObs(mapping(10));
   const world = withCollections(obs, collections, 'A');
   const { store } = buildStore(obs);
@@ -28,10 +30,11 @@ const opened = async (locale: Locale) => {
   return {
     obs,
     world,
+    collections,
     store,
     notices,
     unnamed: (): void => void obs.getSceneCollection.mockResolvedValueOnce(null).mockResolvedValueOnce(null),
-    remove: (): void => void delete collections.A['Map'],
+    remove: (): void => void delete sources['Map'],
     startImport: () => store.set(importAtom, { source: 'Map', generation: store.get(loadGenerationAtom) }, mapping(70)),
   };
 };
@@ -65,6 +68,14 @@ describe.each(LOCALES)('the reason given (%s)', (locale) => {
   it.each<[string, Record<Locale, string>, (made: Made) => void]>([
     ['another collection is found after a reconnect', switched, ({ world }) => world.moveTo('B')],
     ['the collection cannot be named after a reconnect', unconfirmed, ({ unnamed }) => unnamed()],
+    [
+      'the collection was renamed or removed meanwhile',
+      unconfirmed,
+      ({ world, collections }) => {
+        delete collections['A'];
+        world.moveTo('B');
+      },
+    ],
     ['the dock connects to another address', originChanged, ({ store }) => store.set(connectAtom, OTHER_OBS)],
     [
       'another address also has another collection',
@@ -100,6 +111,16 @@ describe.each(LOCALES)('the reason given (%s)', (locale) => {
     made.store.set(dispatchAtom, { type: 'setGrid', size: 30 });
     made.world.moveTo('B');
     made.obs.finishCollectionChange();
+    await settle(RETRY_MS);
+    expect(made.notices()).toEqual([switched[locale]]);
+  });
+
+  it('for discarding edits when the connection is lost during a switch and the collection cannot be named', async () => {
+    const made = await opened(locale);
+    made.obs.startCollectionChange();
+    made.store.set(dispatchAtom, { type: 'setGrid', size: 30 });
+    made.obs.dropSocket();
+    made.unnamed();
     await settle(RETRY_MS);
     expect(made.notices()).toEqual([switched[locale]]);
   });

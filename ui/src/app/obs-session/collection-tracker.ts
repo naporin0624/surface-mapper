@@ -7,20 +7,28 @@ type Signals = { begun: boolean; announced: boolean; interrupted: boolean };
 
 type Evidence = Signals & { previous: Sighting; next: Sighting; known: string | null };
 
-/** Another collection was found, the collection could not be named after an interruption, or the lists come from another URL. */
+/** Another collection was found, an interruption left it unclear which one this is, or the lists come from another URL. */
 export type SwitchReason = 'collection' | 'unconfirmed' | 'origin';
 
 export type CollectionMove = { kind: 'stayed' } | { kind: 'renamed'; from: Collection; to: Collection } | { kind: 'switched'; reason: SwitchReason };
 
 const NO_SIGNALS: Signals = { begun: false, announced: false, interrupted: false };
 
+/** After an interruption, a name that is gone from the collections may have been renamed as well as left. */
+const isUnconfirmed = ({ previous, next, known, interrupted }: Evidence): boolean => {
+  if (!interrupted) return false;
+  if (previous.name === null || next.name === null) return true;
+  return known !== null && next.name !== known && next.names !== null && !next.names.includes(known);
+};
+
 /** Another URL comes first: whatever else differs there follows from it. */
-const switchReason = ({ previous, next, known, begun, announced, interrupted }: Evidence): SwitchReason | null => {
+const switchReason = (evidence: Evidence): SwitchReason | null => {
+  const { previous, next, known, begun, announced } = evidence;
   if (next.url !== previous.url) return 'origin';
+  if (begun) return 'collection';
+  if (isUnconfirmed(evidence)) return 'unconfirmed';
   const newName = next.name !== null && known !== null && next.name !== known;
-  if (begun || announced || newName) return 'collection';
-  const unidentified = interrupted && (previous.name === null || next.name === null);
-  return unidentified ? 'unconfirmed' : null;
+  return announced || newName ? 'collection' : null;
 };
 
 /** OBS never announces the beginning of a rename, and unlike a duplicate it leaves no collection of the old name. */
