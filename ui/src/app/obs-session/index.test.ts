@@ -594,6 +594,195 @@ describe('createObsSession', () => {
     });
   });
 
+  describe('a failed list after a reconnect', () => {
+    const listed = (...names: string[]) => ({ ok: true, sources: names.map((name) => ({ name, width: 1, height: 1 })) }) as const;
+    const failed = { ok: false, error: 'not ready' } as const;
+
+    /** `Map` chosen in collection `A`, then reconnected to an OBS that refuses every request; the consumer lists on open. */
+    const refused = async () => {
+      const made = setup();
+      made.session.subscribe((e) => {
+        if (e.type === 'connChanged' && e.conn.kind === 'open') void made.session.reloadSources();
+      });
+      made.f.listMappingSources.mockResolvedValue(listed('Map', 'Other'));
+      made.session.start();
+      await settle();
+      made.session.selectSource('Map');
+      made.f.getSceneCollection.mockResolvedValue(null);
+      made.f.listMappingSources.mockResolvedValue(failed);
+      made.f.close(1006);
+      await settle(499);
+      made.events.length = 0;
+      made.f.listMappingSources.mockClear();
+      await settle(1);
+      return made;
+    };
+
+    type Made = Awaited<ReturnType<typeof refused>>;
+
+    const recover = ({ f }: Made): void => {
+      f.getSceneCollection.mockResolvedValue('A');
+      f.listMappingSources.mockResolvedValue(listed('Map', 'Other'));
+    };
+
+    const requests = ({ f }: Made): number => f.listMappingSources.mock.calls.length;
+    const typesOf = ({ events }: Made): string[] => events.map((e) => e.type);
+
+    it('stays paused with the selection kept, and shows the error', async () => {
+      const made = await refused();
+      expect(made.session.getState()).toMatchObject({ paused: true, selectedSource: 'Map', sourcesError: 'not ready' });
+      expect(made.session.getState().sources).toHaveLength(2);
+      expect(typesOf(made)).toContain('sourcesChanged');
+      expect(typesOf(made)).not.toContain('collectionSwitched');
+      expect(typesOf(made)).not.toContain('listSettled');
+    });
+
+    it('resumes in the same collection once a retry succeeds', async () => {
+      const made = await refused();
+      recover(made);
+      await settle(500);
+      expect(made.session.getState()).toMatchObject({ paused: false, selectedSource: 'Map', sourcesError: null });
+      expect(typesOf(made)).not.toContain('collectionSwitched');
+      expect(made.events.filter((e) => e.type === 'listSettled')).toEqual([{ type: 'listSettled', switched: false, reselected: false }]);
+      await settle(60_000);
+      expect(requests(made)).toBe(2);
+    });
+
+    it('retries after 0.5, 1 and 2 seconds, then settles with the failure', async () => {
+      const made = await refused();
+      for (const [index, ms] of [500, 1000, 2000].entries()) {
+        await settle(ms - 1);
+        expect(requests(made)).toBe(index + 1);
+        expect(made.session.getState().paused).toBe(true);
+        await settle(1);
+        expect(requests(made)).toBe(index + 2);
+      }
+      expect(made.session.getState()).toMatchObject({ paused: false, selectedSource: null, sourcesError: 'not ready' });
+      await settle(60_000);
+      expect(requests(made)).toBe(4);
+    });
+
+    it.each<[string, (made: Made) => void]>([
+      ['disconnect()', ({ session }) => session.disconnect()],
+      ['dispose()', ({ session }) => session.dispose()],
+      ['a collection change', ({ session }) => session.collectionChanging()],
+    ])('retries nothing after %s', async (_case, stop) => {
+      const made = await refused();
+      stop(made);
+      await settle(60_000);
+      expect(requests(made)).toBe(1);
+    });
+
+    it('leaves no timer behind on dispose()', async () => {
+      const made = await refused();
+      expect(vi.getTimerCount()).toBe(1);
+      made.session.dispose();
+      expect(vi.getTimerCount()).toBe(0);
+    });
+
+    it('starts over with the lists of another OBS', async () => {
+      const made = await refused();
+      recover(made);
+      made.session.connect({ url: 'ws://other:4455', password: '' });
+      await settle();
+      expect(made.session.getState()).toMatchObject({ paused: false, origin: { url: 'ws://other:4455', collection: 'A' } });
+      await settle(60_000);
+      expect(requests(made)).toBe(2);
+    });
+
+    it('starts over when the connection drops again', async () => {
+      const made = await refused();
+      await settle(400);
+      made.f.close(1006);
+      await settle(499);
+      expect(requests(made)).toBe(1);
+      await settle(1);
+      expect(requests(made)).toBe(2);
+      await settle(499);
+      expect(requests(made)).toBe(2);
+      await settle(1);
+      expect(requests(made)).toBe(3);
+    });
+
+    it.each<[string, (session: Made['session']) => void]>([
+      ['a manual reload', (session) => void session.reloadSources()],
+      ['an inventory change', (session) => session.inventoryChanged()],
+    ])('drops the pending retry when %s succeeds first', async (_case, reload) => {
+      const made = await refused();
+      await settle(100);
+      recover(made);
+      reload(made.session);
+      await settle();
+      expect(made.session.getState().paused).toBe(false);
+      await settle(60_000);
+      expect(requests(made)).toBe(2);
+    });
+
+    it('schedules nothing for a failure that arrives after disconnect()', async () => {
+      const made = await refused();
+      const late = Promise.withResolvers<typeof failed>();
+      made.f.listMappingSources.mockReturnValueOnce(late.promise);
+      await settle(500);
+      made.session.disconnect();
+      late.resolve(failed);
+      await settle(60_000);
+      expect(requests(made)).toBe(2);
+      expect(vi.getTimerCount()).toBe(0);
+    });
+
+    it('replaces the pending retry when a manual reload fails too', async () => {
+      const made = await refused();
+      await settle(100);
+      await made.session.reloadSources();
+      expect(vi.getTimerCount()).toBe(1);
+      await settle(499);
+      expect(requests(made)).toBe(2);
+      await settle(1);
+      expect(requests(made)).toBe(3);
+    });
+
+    it('retries again on a reconnect that follows a collection change', async () => {
+      const made = await refused();
+      made.session.collectionChanging();
+      made.session.collectionChanged();
+      recover(made);
+      await made.session.reloadSources();
+      made.f.listMappingSources.mockResolvedValue(failed);
+      made.f.close(1006);
+      await settle(500);
+      expect(made.session.getState().paused).toBe(true);
+      await settle(500);
+      expect(requests(made)).toBe(4);
+    });
+
+    it('schedules no retry for a reload pressed while disconnected', async () => {
+      const made = await refused();
+      made.session.disconnect();
+      await made.session.reloadSources();
+      expect(vi.getTimerCount()).toBe(0);
+    });
+
+    it('does not retry a failure after a collection change', async () => {
+      const made = await refused();
+      made.session.collectionChanging();
+      made.session.collectionChanged();
+      await made.session.reloadSources();
+      expect(made.session.getState()).toMatchObject({ paused: false, selectedSource: null });
+      await settle(60_000);
+      expect(requests(made)).toBe(2);
+    });
+
+    it('does not retry a failure while nothing is held back', async () => {
+      const made = await refused();
+      recover(made);
+      await settle(500);
+      made.f.listMappingSources.mockResolvedValue(failed);
+      await made.session.reloadSources();
+      await settle(60_000);
+      expect(requests(made)).toBe(3);
+    });
+  });
+
   describe('lifecycle', () => {
     it('subscribe returns an unsubscribe', async () => {
       const { session } = setup();
