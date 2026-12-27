@@ -116,6 +116,10 @@ describe('Editor import of a file that is still being read', () => {
       expect(screen.queryByText(made.t.importTitle)).toBeNull();
     });
   });
+});
+
+describe('Editor import while the selected Mapping is not open yet', () => {
+  useEnvironment();
 
   it('writes nothing while the newly selected Mapping is still loading', async () => {
     const made = await setup();
@@ -124,6 +128,19 @@ describe('Editor import of a file that is still being read', () => {
     await made.select('Other');
     await file.finish(sameSize);
     expect(made.instances.sync.getState().source).toBe('Map');
+    expect(made.written()).toEqual([]);
+    expect(made.toasts()).toEqual([made.t.errorImportTargetChanged]);
+  });
+
+  it('writes nothing to the Mapping still open after the picked one is selected again', async () => {
+    const made = await setup();
+    const file = await pickSlowFile(made);
+    await made.select('Other');
+    await tick();
+    made.obs.getMapping.mockImplementationOnce(() => new Promise(() => undefined));
+    await made.select('Map');
+    await file.finish(sameSize);
+    expect(made.instances.sync.getState().source).toBe('Other');
     expect(made.written()).toEqual([]);
     expect(made.toasts()).toEqual([made.t.errorImportTargetChanged]);
   });
