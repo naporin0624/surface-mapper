@@ -128,9 +128,10 @@ export const setOverlayAtom = commandAtom((i, enabled: boolean) => i.sync.setOve
 /** The Mapping a file was picked for. The generation tells apart Mappings of the same name in two scene collections. */
 export type ImportTarget = { source: string; generation: number };
 
+const isStillOpen = (get: Getter, { source, generation }: ImportTarget): boolean => get(loadGenerationAtom) === generation && get(instancesAtom).sync.getState().source === source;
+
 /** A new selection moves first and the open source follows, so both have to match. */
-const isOpenTarget = (get: Getter, { source, generation }: ImportTarget): boolean =>
-  get(selectedSourceAtom) === source && get(loadGenerationAtom) === generation && get(instancesAtom).sync.getState().source === source;
+const isOpenTarget = (get: Getter, target: ImportTarget): boolean => get(selectedSourceAtom) === target.source && isStillOpen(get, target);
 
 /** True while the target is still the open Mapping; otherwise tells that the import is cancelled. */
 export const confirmImportTargetAtom = atom(null, (get, set, target: ImportTarget): boolean => {
@@ -139,11 +140,11 @@ export const confirmImportTargetAtom = atom(null, (get, set, target: ImportTarge
   return false;
 });
 
-/** Sends the import to the plugin and, only when accepted, reloads the view from it. */
+/** Sends the import to the plugin and, only when accepted, reloads the target from it if it is still open. */
 export const importAtom = atom(null, async (get, set, target: ImportTarget, mapping: Mapping): Promise<boolean> => {
   if (!set(confirmImportTargetAtom, target)) return false;
   const { sync } = get(instancesAtom);
   const accepted = await sync.applyImport(mapping);
-  if (accepted && sync.getState().online) await sync.reload();
+  if (accepted && sync.getState().online && isStillOpen(get, target)) await sync.reload();
   return accepted;
 });

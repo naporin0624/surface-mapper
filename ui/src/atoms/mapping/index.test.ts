@@ -2,10 +2,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { LayerNode } from '../../model/mapping';
 import type { Action } from '../../editor/reducer';
 import { gn, groupOf, mapOf, sn, surf } from '../../geometry/fixtures';
-import { fakeObs, mapping, type FakeObs } from '../../test/fake-obs';
+import { fakeObs, mapping, withCollections, type Collections, type FakeObs } from '../../test/fake-obs';
 import { collapsedGroupsAtom, toggleCollapsedAtom } from '../layers';
 import { lifecycleAtom } from '../lifecycle';
-import { selectedSourceAtom, selectSourceAtom } from '../session';
+import { loadGenerationAtom, selectedSourceAtom, selectSourceAtom } from '../session';
 import { localeAtom } from '../../i18n/locale';
 import { messagesAtom } from '../../i18n/messages-atom';
 import { recordNotices, shownNotices } from '../../test/notices';
@@ -231,6 +231,88 @@ describe('importAtom', () => {
     await expect(store.set(importAtom, target, mapping(40))).resolves.toBe(false);
     expect(obs.setMapping).not.toHaveBeenCalled();
     expect(shownNotices(store)).toEqual([store.get(messagesAtom).errorImportTargetChanged]);
+  });
+});
+
+describe('importAtom when the answer comes late', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  /** Imports into Map; the plugin applies and answers it only when answer() is called. */
+  const importing = async () => {
+    const maps = { Map: mapping(10), Other: mapping(20) };
+    const collections: Collections = { A: maps, B: { Map: mapping(50) } };
+    const obs = fakeObs(mapping(10));
+    const world = withCollections(obs, collections, 'A');
+    const { store, instances } = await mounted(obs);
+    store.sub(mappingViewAtom, noop);
+    const open = async (name: string): Promise<void> => {
+      store.set(selectSourceAtom, name);
+      await store.set(activateMappingAtom);
+    };
+    const edit = async (size: number): Promise<void> => {
+      store.set(dispatchAtom, { type: 'setGrid', size });
+      await settle(100);
+    };
+    await open('Map');
+    const pending = Promise.withResolvers<{ ok: true }>();
+    obs.setMapping.mockImplementationOnce(() => pending.promise);
+    const imported = store.set(importAtom, { source: 'Map', generation: store.get(loadGenerationAtom) }, mapping(70));
+    const answer = async (): Promise<void> => {
+      maps.Map = mapping(70);
+      pending.resolve({ ok: true });
+      await expect(imported).resolves.toBe(true);
+    };
+    const shown = () => {
+      const { source, editor } = instances.sync.getState();
+      return { source, grid: editor?.mapping.grid.size, undoable: editor?.past.length };
+    };
+    return { obs, world, store, open, edit, answer, shown };
+  };
+
+  it('keeps the history of the Mapping opened meanwhile, and shows the import on return', async () => {
+    const { store, open, edit, answer, shown } = await importing();
+    await open('Other');
+    await edit(25);
+    expect(shown()).toEqual({ source: 'Other', grid: 25, undoable: 1 });
+    await answer();
+    expect(shown()).toEqual({ source: 'Other', grid: 25, undoable: 1 });
+    expect(shownNotices(store)).toEqual([]);
+    await open('Map');
+    expect(shown()).toEqual({ source: 'Map', grid: 70, undoable: 0 });
+  });
+
+  it('keeps the history of the same name in another scene collection', async () => {
+    const { world, open, edit, answer, shown } = await importing();
+    world.switchTo('B');
+    await settle();
+    await open('Map');
+    await edit(55);
+    expect(shown()).toEqual({ source: 'Map', grid: 55, undoable: 1 });
+    await answer();
+    expect(shown()).toEqual({ source: 'Map', grid: 55, undoable: 1 });
+  });
+
+  it('shows the import when its Mapping was reopened before the answer', async () => {
+    const { open, answer, shown } = await importing();
+    await open('Other');
+    await open('Map');
+    expect(shown().grid).toBe(10);
+    await answer();
+    expect(shown()).toEqual({ source: 'Map', grid: 70, undoable: 0 });
+  });
+
+  it('shows the import on return when the newly selected Mapping never opened', async () => {
+    const { obs, store, open, answer, shown } = await importing();
+    obs.getMapping.mockImplementationOnce(() => new Promise(() => undefined));
+    store.set(selectSourceAtom, 'Other');
+    await answer();
+    await open('Map');
+    expect(shown()).toEqual({ source: 'Map', grid: 70, undoable: 0 });
   });
 });
 
