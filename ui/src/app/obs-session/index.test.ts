@@ -1110,6 +1110,28 @@ describe('a pause that lasts', () => {
     expect(made.session.getState()).toMatchObject({ paused: false, stalled: false });
   });
 
+  it('lists the inputs anew too when the reload gets out of an unfinished change', async () => {
+    const made = await connected();
+    await made.session.reloadInputs();
+    made.session.collectionChanging();
+    made.f.listInputs.mockResolvedValue(['Camera B']);
+    await settle(5000);
+    await made.session.reloadSources();
+    await settle();
+    expect(made.session.getState().inputs).toEqual(['Camera B']);
+    expect(made.events).toContainEqual({ type: 'inputsChanged', inputs: ['Camera B'] });
+  });
+
+  it('leaves the inputs alone on a reload that gets out of nothing', async () => {
+    const made = await connected();
+    made.f.listInputs.mockClear();
+    await made.session.reloadSources();
+    made.session.collectionChanging();
+    await made.session.reloadSources();
+    await settle();
+    expect(made.f.listInputs).not.toHaveBeenCalled();
+  });
+
   it('counts anew while waiting for the list of a finished change', async () => {
     const made = await connected();
     unanswered(made);
