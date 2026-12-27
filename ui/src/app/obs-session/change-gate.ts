@@ -60,10 +60,12 @@ type Change = ReturnType<typeof createChange>;
 
 /** The commands a change under way holds back. */
 const createGatedCommands = ({ store, catalog, selection }: Pick<ChangeGateDeps, 'store' | 'catalog' | 'selection'>, change: Change) => ({
-  /** The user's reload also gets out of a change that never reported its end, once the pause has stalled. */
+  /** The user's reload also gets out of a change that never reported its end, once the pause has stalled; the inputs are then another collection's. */
   reloadSources: (): Promise<void> => {
-    if (change.changing() && !store.get().stalled) return Promise.resolve();
+    const unfinished = change.changing();
+    if (unfinished && !store.get().stalled) return Promise.resolve();
     change.end();
+    if (unfinished) void catalog.reloadInputs();
     return catalog.reloadSources();
   },
   /** Ignored while changing, when the lists are partial. */

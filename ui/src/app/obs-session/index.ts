@@ -9,6 +9,7 @@ import { createChangeGate } from './change-gate';
 import type { SwitchReason } from './collection-tracker';
 import { createConnDriver } from './conn-driver';
 import { createSelection } from './selection';
+import type { SourceUuids } from './source-identity';
 import type { ConnSettings } from './types';
 
 export type { SwitchReason } from './collection-tracker';
@@ -22,6 +23,8 @@ export type ObsSessionState = {
   sourcesError: string | null;
   inputs: readonly string[];
   selectedSource: string | null;
+  /** Which source each name stands for; a name is missing while OBS cannot tell. */
+  uuids: SourceUuids;
   /** Where the lists came from; settings.url may already name the next OBS, and a null collection could not be named. */
   origin: { url: string; collection: string | null } | null;
   /** From a lost connection or a collection change until a list arrives: loads and writes wait. */
@@ -66,6 +69,7 @@ const initialState = (): ObsSessionState => ({
   sourcesError: null,
   inputs: [],
   selectedSource: null,
+  uuids: new Map(),
   origin: null,
   paused: false,
   stalled: false,

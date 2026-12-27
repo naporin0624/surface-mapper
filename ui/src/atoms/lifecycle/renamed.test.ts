@@ -5,8 +5,8 @@ import { mapOf, surf } from '../../geometry/fixtures';
 import { fakeObs, mapping, withCollections } from '../../test/fake-obs';
 import { recordNotices } from '../../test/notices';
 import { buildStore, settle } from '../../test/store-harness';
-import { activateMappingAtom, importAtom, mappingViewAtom, setOverlayAtom } from '../mapping';
-import { loadGenerationAtom, selectedSourceAtom, selectSourceAtom } from '../session';
+import { activateMappingAtom, importAtom, importTargetAtom, mappingViewAtom, setOverlayAtom } from '../mapping';
+import { selectedSourceAtom, selectSourceAtom } from '../session';
 import { lifecycleAtom } from '.';
 
 const RETRY_MS = 5000;
@@ -201,7 +201,7 @@ describe('the open Mapping is renamed', () => {
     const answer = holdAnswer();
     edit(30);
     world.rename('Map', 'Wall');
-    await store.set(importAtom, { source: 'Wall', generation: store.get(loadGenerationAtom) }, mapping(70));
+    await store.set(importAtom, store.get(importTargetAtom)('Wall'), mapping(70));
     answer.resolve(notFound);
     await settle(RETRY_MS);
     expect(sent()).toEqual([
@@ -237,7 +237,7 @@ describe('the open Mapping is renamed', () => {
   it('follows an import refused under the old name, and loads what it brought', async () => {
     const { store, world, editor, grid, sources, notices, holdAnswer } = await opened();
     const answer = holdAnswer();
-    const outcome = store.set(importAtom, { source: 'Map', generation: store.get(loadGenerationAtom) }, mapping(70));
+    const outcome = store.set(importAtom, store.get(importTargetAtom)('Map'), mapping(70));
     await settle();
     world.rename('Map', 'Wall');
     answer.resolve(notFound);
@@ -255,7 +255,7 @@ const importedThenRenamed = async () => {
   const made = await opened();
   const { store, world, holdAnswer } = made;
   const answer = holdAnswer();
-  const outcome = store.set(importAtom, { source: 'Map', generation: store.get(loadGenerationAtom) }, mapping(70));
+  const outcome = store.set(importAtom, store.get(importTargetAtom)('Map'), mapping(70));
   await settle();
   world.rename('Map', 'Wall');
   const refuse = async (): Promise<boolean> => {
@@ -287,7 +287,7 @@ describe('an import refused under the old name', () => {
 
   it('fails instead of overwriting a later import', async () => {
     const { store, sources, grid, notices, refuse } = await importedThenRenamed();
-    await store.set(importAtom, { source: 'Wall', generation: store.get(loadGenerationAtom) }, mapping(80));
+    await store.set(importAtom, store.get(importTargetAtom)('Wall'), mapping(80));
     expect(await refuse()).toBe(false);
     expect(sources['Wall']?.grid.size).toBe(80);
     expect(grid()).toBe(80);

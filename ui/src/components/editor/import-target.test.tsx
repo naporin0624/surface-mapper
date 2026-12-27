@@ -33,8 +33,10 @@ const setup = async () => {
   const select = (name: string) => act(async () => store.set(selectSourceAtom, name));
   await select('Map');
   await tick();
+  /** Without any event, as `world.recreate`. */
+  const removeMap = (): void => void delete collections['A']?.['Map'];
   const written = () => obs.setMapping.mock.calls.map(([name, m]) => [name, m.grid.size]);
-  return { obs, world, select, instances, toasts, written, t: store.get(messagesAtom) };
+  return { obs, world, removeMap, select, instances, toasts, written, t: store.get(messagesAtom) };
 };
 
 type Made = Awaited<ReturnType<typeof setup>>;
@@ -59,6 +61,41 @@ const otherSize = JSON.stringify({ ...mapping(70), canvas: { width: 1280, height
 const switches: [string, (made: Made) => Promise<void>][] = [
   ['another Mapping is selected', (made) => made.select('Other')],
   ['the scene collection is switched', (made) => act(async () => made.world.switchTo('B'))],
+];
+
+/** As OBS reports it: the lists change after each inventory event. */
+const inventoryChanged = async ({ obs }: Made): Promise<void> => {
+  await act(async () => obs.changeInventory());
+  await tick();
+};
+
+const recreate = async (made: Made): Promise<void> => {
+  made.world.recreate('Map', mapping(77));
+  await inventoryChanged(made);
+};
+
+const recreations: [string, (made: Made) => Promise<void>][] = [
+  ['in one step', recreate],
+  [
+    'after it was listed as deleted',
+    async (made) => {
+      made.removeMap();
+      await inventoryChanged(made);
+      await recreate(made);
+      await made.select('Map');
+      await tick();
+    },
+  ],
+  [
+    'while another Mapping is selected',
+    async (made) => {
+      await made.select('Other');
+      await tick();
+      await recreate(made);
+      await made.select('Map');
+      await tick();
+    },
+  ],
 ];
 
 const useEnvironment = (): void => {
@@ -115,6 +152,43 @@ describe('Editor import of a file that is still being read', () => {
       expect(made.toasts()).toEqual([made.t.errorImportTargetChanged]);
       expect(screen.queryByText(made.t.importTitle)).toBeNull();
     });
+  });
+});
+
+describe.each(recreations)('Editor import when the Mapping is recreated under its name %s', (_name, recreateMap) => {
+  useEnvironment();
+
+  it('writes nothing once the file is read', async () => {
+    const made = await setup();
+    const file = await pickSlowFile(made);
+    await recreateMap(made);
+    await file.finish(sameSize);
+    expect(made.written()).toEqual([]);
+    expect(made.toasts()).toEqual([made.t.errorImportTargetChanged]);
+  });
+
+  it('writes to the new one a file picked for it', async () => {
+    const made = await setup();
+    await recreateMap(made);
+    const file = await pickSlowFile(made);
+    await file.finish(sameSize);
+    expect(made.written()).toEqual([['Map', 70]]);
+    expect(made.toasts()).toEqual([]);
+  });
+});
+
+describe('Editor import when the Mapping is recreated while the resolution mismatch is shown', () => {
+  useEnvironment();
+
+  it('writes nothing when the resolution mismatch is decided', async () => {
+    const made = await setup();
+    const file = await pickSlowFile(made);
+    await file.finish(otherSize);
+    await recreate(made);
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: made.t.importOverwrite })));
+    await tick();
+    expect(made.written()).toEqual([]);
+    expect(made.toasts()).toEqual([made.t.errorImportTargetChanged]);
   });
 });
 

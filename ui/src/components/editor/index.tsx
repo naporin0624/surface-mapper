@@ -7,11 +7,12 @@ import {
   groupSelectionAtom,
   hasLiveEditorAtom,
   importAtom,
+  importTargetAtom,
   mappingViewAtom,
   overlayEnabledAtom,
   setOverlayAtom,
 } from '../../atoms/mapping';
-import { clientAtom, inputsAtom, loadGenerationAtom, onlineAtom, pausedAtom, reloadInputsAtom } from '../../atoms/session';
+import { clientAtom, inputsAtom, onlineAtom, pausedAtom, reloadInputsAtom } from '../../atoms/session';
 import { reportErrorAtom, reportExportedAtom } from '../../atoms/toast';
 import { useT } from '../../i18n/use-t';
 import { movableItems } from '../../editor/items';
@@ -61,21 +62,13 @@ const useActivate = (source: string | undefined): void => {
 };
 
 const FileActions = ({ source, mapping, sendBlock }: { source: string; mapping: Mapping; sendBlock: SendBlock }) => {
-  const generation = useAtomValue(loadGenerationAtom);
+  const targetOf = useAtomValue(importTargetAtom);
   const confirmTarget = useSetAtom(confirmImportTargetAtom);
   const applyImport = useSetAtom(importAtom);
   const reportError = useSetAtom(reportErrorAtom);
   const reportExported = useSetAtom(reportExportedAtom);
   return (
-    <ImportExport
-      mapping={mapping}
-      target={{ source, generation }}
-      importUnavailable={sendBlock}
-      onConfirmTarget={confirmTarget}
-      onApply={applyImport}
-      onError={reportError}
-      onExported={reportExported}
-    />
+    <ImportExport mapping={mapping} target={targetOf(source)} importUnavailable={sendBlock} onConfirmTarget={confirmTarget} onApply={applyImport} onError={reportError} onExported={reportExported} />
   );
 };
 
