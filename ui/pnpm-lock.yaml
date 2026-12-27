@@ -9,8 +9,8 @@ importers:
   .:
     dependencies:
       '@naporin0624/ui':
-        specifier: ^0.3.0
-        version: 0.3.0(@pandacss/dev@2.5.0(@emnapi/core@1.11.3)(@emnapi/runtime@1.11.3)(postcss@8.5.32))(react-aria-components@1.22.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        specifier: ^0.3.1
+        version: 0.3.1(@pandacss/dev@2.5.0(@emnapi/core@1.11.3)(@emnapi/runtime@1.11.3)(postcss@8.5.32))(react-aria-components@1.22.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       jotai:
         specifier: ^3.0.1
         version: 3.0.1(@types/react@19.3.0)(react@19.3.1)
@@ -200,8 +200,8 @@ packages:
       '@emnapi/core': ^1.7.1 || 2.0.0-beta.2
       '@emnapi/runtime': ^1.7.1 || 2.0.0-beta.2
 
-  '@naporin0624/ui@0.3.0':
-    resolution: {integrity: sha512-hJOTRNOz01ARg/yWHJnry/l23l6aamLEzckRrJO+J5ARvk+wNh8XetIx8P9+YjUuaQg9kkm1pHOdbfIshxuyjw==}
+  '@naporin0624/ui@0.3.1':
+    resolution: {integrity: sha512-coUnc7CGWUUvd8KheqB/Oc/AhJtPxZcVuOHTyG15yb2YuV/PPbtAOyOcXXdgzwh6y+vA5VfNtPPFjHoK7MsFlw==}
     peerDependencies:
       '@pandacss/dev': ^1.7.2 || ^2.1.2
       react: ^19.0.0
@@ -1742,7 +1742,7 @@ snapshots:
       '@emnapi/runtime': 1.11.3
       '@tybys/wasm-util': 0.10.4
 
-  '@naporin0624/ui@0.3.0(@pandacss/dev@2.5.0(@emnapi/core@1.11.3)(@emnapi/runtime@1.11.3)(postcss@8.5.32))(react-aria-components@1.22.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
+  '@naporin0624/ui@0.3.1(@pandacss/dev@2.5.0(@emnapi/core@1.11.3)(@emnapi/runtime@1.11.3)(postcss@8.5.32))(react-aria-components@1.22.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
     dependencies:
       '@pandacss/dev': 2.5.0(@emnapi/core@1.11.3)(@emnapi/runtime@1.11.3)(postcss@8.5.32)
       d3-scale: 4.0.3

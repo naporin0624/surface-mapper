@@ -249,7 +249,7 @@ describe('Toolbar icon buttons', () => {
   });
 });
 
-const showView = (overlayEnabled: boolean, onToggleOverlay = vi.fn(), dispatch = vi.fn()) =>
+const showView = (overlayEnabled: boolean, onToggleOverlay = vi.fn(), dispatch = vi.fn(), gridSize = 10) =>
   render(
     <Toolbar
       dispatch={dispatch}
@@ -262,7 +262,7 @@ const showView = (overlayEnabled: boolean, onToggleOverlay = vi.fn(), dispatch =
       canGroup={false}
       canUngroup={false}
       onGroup={vi.fn()}
-      gridSize={10}
+      gridSize={gridSize}
       overlayEnabled={overlayEnabled}
       onToggleOverlay={onToggleOverlay}
     />,
@@ -295,6 +295,31 @@ describe('Toolbar view row', () => {
     await userEvent.clear(grid);
     await userEvent.type(grid, '20{Enter}');
     expect(dispatch).toHaveBeenCalledWith({ type: 'setGrid', size: 20 });
+  });
+});
+
+describe('Toolbar grid finer than it is shown', () => {
+  it('sets the grid to the rounded size when that is typed over a finer one', async () => {
+    const dispatch = vi.fn();
+    showView(false, vi.fn(), dispatch, 10.0004);
+    const grid = screen.getByRole<HTMLInputElement>('spinbutton', { name: 'グリッド' });
+    expect(grid.value).toBe('10');
+    await userEvent.clear(grid);
+    await userEvent.type(grid, '10{Enter}');
+    expect(dispatch.mock.calls).toEqual([[{ type: 'setGrid', size: 10 }]]);
+  });
+  it.each([
+    ['tabbed past', '{Tab}'],
+    ['cancelled with Escape', '{Backspace}10{Escape}{Tab}'],
+  ])('keeps a finer grid size when the field is %s', async (_, keys) => {
+    const dispatch = vi.fn();
+    showView(false, vi.fn(), dispatch, 10.0004);
+    const grid = screen.getByRole<HTMLInputElement>('spinbutton', { name: 'グリッド' });
+    grid.focus();
+    grid.select();
+    await userEvent.keyboard(keys);
+    expect(document.activeElement).not.toBe(grid);
+    expect(dispatch).not.toHaveBeenCalled();
   });
 });
 
