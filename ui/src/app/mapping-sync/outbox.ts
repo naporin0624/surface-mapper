@@ -39,8 +39,8 @@ const createWriter = ({ client, source, state, nextRequestId, onSent }: Pick<Out
         (name) => client.setMapping(name, m, requestId),
         () => mine === epoch && state.online(),
       );
-      // a transport failure can settle before the online flag flips: still keep the edit unsent
-      if (!r.ok && (r.transport === true || !state.online())) throw new Error(r.error);
+      // a transport failure can settle before the online flag flips, and a given up write must not settle the edit resent since
+      if (!r.ok && (r.transport === true || !state.online() || mine !== epoch)) throw new Error(r.error);
       return r;
     },
     giveUpUnanswered: (): void => {

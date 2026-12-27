@@ -29,6 +29,7 @@ export const createDrainSet = () => {
     add: (s: SourceSession): void => void sessions.add(s),
     remove: (s: SourceSession): void => void sessions.delete(s),
     sources: (): string[] => [...sessions].map((s) => s.source()),
+    holdingEdit: (): string[] => [...sessions].filter((s) => s.holdsEdit()).map((s) => s.source()),
     each: (fn: (s: SourceSession) => void): void => sessions.forEach(fn),
     takeOver,
     abandonAll,

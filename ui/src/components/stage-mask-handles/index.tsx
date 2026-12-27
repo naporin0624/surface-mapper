@@ -4,7 +4,7 @@ import type { EllipseHandle } from '../../editor/mask-edit';
 import { unitToQuad } from '../../geometry/homography';
 import { maskOutline } from '../../geometry/mask';
 import type { EllipseMask, Mask, Point, PolygonMask, Surface } from '../../model/mapping';
-import { bodyCls, edgeCls, handleCls, handleOnCls } from './styles.css';
+import { bodyCls, edgeCls, handleCls } from './styles.css';
 
 const HANDLE_PX = 10;
 const OUTLINE_SEGMENTS = 64;
@@ -32,7 +32,7 @@ const pointsAttr = (ps: readonly Point[]): string => ps.map((p) => `${String(p[0
 type HandleProps = { at: Point; on: boolean; scale: number; onPointerDown: (e: Pointer) => void } & Record<`data-${string}`, string>;
 
 const Handle = ({ at, on, scale, onPointerDown, ...data }: HandleProps) => (
-  <circle {...data} cx={at[0]} cy={at[1]} r={HANDLE_PX / 2 / scale} className={`${handleCls} ${on ? handleOnCls : ''}`} vectorEffect="non-scaling-stroke" onPointerDown={onPointerDown} />
+  <circle {...data} cx={at[0]} cy={at[1]} r={HANDLE_PX / 2 / scale} className={handleCls({ selected: on })} vectorEffect="non-scaling-stroke" onPointerDown={onPointerDown} />
 );
 
 const EllipseHandles = ({ corners, mask, scale, onHandleDown }: Omit<Props, 'mask' | 'vertex' | 'onEdgeDown'> & { mask: EllipseMask }) => {
