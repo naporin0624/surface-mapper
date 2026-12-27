@@ -21,6 +21,7 @@ export type EditorState = {
   mapping: Mapping;
   selection: Selection;
   dragging: boolean;
+  /** Undo steps, oldest first; during a drag the last one is where it started, on top of a possibly full history. */
   past: Mapping[];
   future: Mapping[];
   /** Own sends not yet echoed back by the plugin, oldest first (max 32). */
