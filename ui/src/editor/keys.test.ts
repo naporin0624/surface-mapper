@@ -9,6 +9,11 @@ describe('keyAction', () => {
     expect(keyAction(key('ArrowDown', { shiftKey: true }))).toEqual({ type: 'nudge', dx: 0, dy: 10 });
   });
 
+  it('marks an auto-repeated arrow as part of the same key press', () => {
+    expect(keyAction(key('ArrowLeft', { repeat: true }))).toStrictEqual({ type: 'nudge', dx: -1, dy: 0, repeat: true });
+    expect(keyAction(key('ArrowLeft', { repeat: false }))).toStrictEqual({ type: 'nudge', dx: -1, dy: 0 });
+  });
+
   it('deletes with Delete and Backspace', () => {
     expect(keyAction(key('Delete'))).toEqual({ type: 'removeSelected' });
     expect(keyAction(key('Backspace'))).toEqual({ type: 'removeSelected' });

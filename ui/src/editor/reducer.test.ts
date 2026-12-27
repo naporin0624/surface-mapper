@@ -263,6 +263,74 @@ describe('history', () => {
   });
 });
 
+describe('nudge history while an arrow key is held', () => {
+  const press: Action = { type: 'nudge', dx: 1, dy: 0 };
+  const repeat: Action = { type: 'nudge', dx: 1, dy: 0, repeat: true };
+  const hold = (repeats: number): Action[] => [press, ...Array.from({ length: repeats }, () => repeat)];
+  const left = (s: EditorState, at = 0) => s.mapping.surfaces[at]?.corners[0]?.[0];
+  const recolored: Action = { type: 'patchSurface', surfaceId: 'b', patch: { source: 'other' } };
+
+  it('undoes the whole hold at once and keeps the edits before it', () => {
+    const before = run(base(), recolored, sel(['a']));
+    const held = run(before, ...hold(110));
+    expect(left(held)).toBe(111);
+    expect(held.past).toHaveLength(2);
+    expect(run(held, { type: 'undo' }).mapping).toEqual(before.mapping);
+    expect(run(held, { type: 'undo' }, { type: 'undo' }).mapping).toEqual(base().mapping);
+  });
+  it('redoes the whole hold at once', () => {
+    const undone = run(base(), sel(['a']), ...hold(3), { type: 'undo' });
+    expect(left(undone)).toBe(0);
+    expect(left(run(undone, { type: 'redo' }))).toBe(4);
+  });
+  it('covers a held corner', () => {
+    const s = run(base(), sel(['a'], { surfaceId: 'a', index: 0 }), ...hold(3));
+    expect(left(s)).toBe(4);
+    expect(s.past).toHaveLength(1);
+  });
+  it('starts a new step on every key press', () => {
+    const s = run(base(), sel(['a']), ...hold(2), ...hold(2));
+    expect(s.past).toHaveLength(2);
+    expect(left(run(s, { type: 'undo' }))).toBe(3);
+  });
+  it('starts a new step after the selection changed', () => {
+    const s = run(base(), sel(['a']), ...hold(2), sel(['b']), repeat, repeat);
+    expect(s.past).toHaveLength(2);
+    const undone = run(s, { type: 'undo' });
+    expect([left(undone), left(undone, 1)]).toEqual([3, 100]);
+  });
+  it('starts a new step after another edit', () => {
+    const s = run(base(), sel(['a']), ...hold(2), recolored, repeat, repeat);
+    expect(s.past).toHaveLength(3);
+    const undone = run(s, { type: 'undo' });
+    expect([left(undone), undone.mapping.surfaces[1]?.source]).toEqual([3, 'other']);
+  });
+  it('starts a new step after an undo and clears redo', () => {
+    const s = run(base(), sel(['a']), press, ...hold(2), { type: 'undo' }, repeat, repeat);
+    expect(left(s)).toBe(3);
+    expect(s.past).toHaveLength(2);
+    expect(s.future).toHaveLength(0);
+    expect(left(run(s, { type: 'undo' }))).toBe(1);
+  });
+  it('starts a new step after an undo that returns to the held position', () => {
+    const s = run(base(), sel(['a']), ...hold(2), recolored, { type: 'undo' }, repeat);
+    expect(s.past).toHaveLength(2);
+    expect(s.future).toHaveLength(0);
+    expect(left(run(s, { type: 'undo' }))).toBe(3);
+  });
+  it('is not split by a send and its echo', () => {
+    const s = run(base(), sel(['a']), press);
+    const echoed = run(s, { type: 'sent', requestId: 'r1', json: canonicalJson(s.mapping) }, repeat, { type: 'remote', mapping: s.mapping, requestId: 'r1' }, repeat);
+    expect(left(echoed)).toBe(3);
+    expect(echoed.past).toHaveLength(1);
+  });
+  it('starts a new step after a remote change, so an undo returns to it', () => {
+    const remote = mk(surf('a', 50, 0));
+    const s = run(base(), sel(['a']), press, { type: 'remote', mapping: remote, requestId: null }, repeat, repeat);
+    expect(run(s, { type: 'undo' }).mapping).toEqual(remote);
+  });
+});
+
 describe('remote sync', () => {
   it('replaces the mapping when idle, keeping history and pruning selection', () => {
     const edited = run(base(), sel(['a', 'b']), { type: 'nudge', dx: 1, dy: 0 });

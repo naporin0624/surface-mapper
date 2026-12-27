@@ -28,7 +28,7 @@ export type Action =
   | { type: 'dragSurface'; surfaceId: string; dx: number; dy: number }
   | { type: 'dragItems'; ids: readonly string[]; dx: number; dy: number }
   | { type: 'dragEnd' }
-  | { type: 'nudge'; dx: number; dy: number }
+  | { type: 'nudge'; dx: number; dy: number; repeat?: true }
   | { type: 'setCorner'; surfaceId: string; index: CornerIndex; to: Point }
   | { type: 'setBounds'; surfaceId: string; bounds: Bounds }
   | { type: 'align'; mode: AlignMode }
@@ -110,7 +110,7 @@ const commit = (s: EditorState, next: Mapping): EditorState => {
   return canonicalJson(laid) === canonicalJson(s.mapping) ? s : { ...s, mapping: laid, past: pushPast(s.past, s.mapping), future: [] };
 };
 
-/** Replace the mapping without history (drag updates). */
+/** Replace the mapping without history (drag updates, key repeats). */
 const replaceLive = (s: EditorState, next: Mapping): EditorState => ({ ...s, mapping: layoutTree(next) });
 
 const pruneSelection = (sel: Selection, m: Mapping): Selection => {
@@ -179,6 +179,14 @@ const nudged = (s: EditorState, dx: number, dy: number): Mapping => {
   if (corner !== null) return nudgedCorner(s.mapping, corner, dx, dy);
   const items = movableItems(s.mapping, s.selection);
   return moveAll(s.mapping, new Map(items.map((i): [string, Point] => [i.id, [dx, dy]])));
+};
+
+const continuesRun = ({ nudgeRun, mapping, selection }: EditorState): boolean => nudgeRun !== null && nudgeRun.mapping === mapping && nudgeRun.selection === selection;
+
+/** One key press is one undo step: repeats of a held key extend the step the press recorded. */
+const nudgeCommitted = (s: EditorState, next: Mapping, repeat: boolean): EditorState => {
+  const moved = repeat && continuesRun(s) ? replaceLive(s, next) : commit(s, next);
+  return moved === s ? s : { ...moved, nudgeRun: { mapping: moved.mapping, selection: moved.selection } };
 };
 
 const aligned = (s: EditorState, mode: AlignMode): Mapping => {
@@ -260,7 +268,7 @@ const travel = (s: EditorState, from: 'past' | 'future'): EditorState => {
   if (s.dragging || target === undefined) return s;
   const rest = stack.slice(0, -1);
   const patch = from === 'past' ? { past: rest, future: [...s.future, s.mapping] } : { past: pushPast(s.past, s.mapping), future: rest };
-  return { ...s, ...patch, mapping: target, selection: pruneSelection(s.selection, target) };
+  return { ...s, ...patch, mapping: target, selection: pruneSelection(s.selection, target), nudgeRun: null };
 };
 
 const idEchoIndex = (inFlight: readonly InFlightEntry[], requestId: string): number => inFlight.findIndex((e) => e.requestId === requestId);
@@ -304,7 +312,7 @@ const handlers: Handlers = {
     const history = unchanged ? { past: s.past.slice(0, -1) } : { future: [] };
     return { ...s, ...history, dragging: false, pendingRemote: null };
   },
-  nudge: (s, a) => (s.selection.corner === null && movableItems(s.mapping, s.selection).length === 0 ? s : commit(s, nudged(s, a.dx, a.dy))),
+  nudge: (s, a) => (s.selection.corner === null && movableItems(s.mapping, s.selection).length === 0 ? s : nudgeCommitted(s, nudged(s, a.dx, a.dy), a.repeat === true)),
   setCorner: (s, a) => commit(s, followCorner(s.mapping, a.surfaceId, a.index, a.to)),
   setBounds: (s, a) =>
     commit(
