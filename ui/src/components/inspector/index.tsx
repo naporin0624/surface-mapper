@@ -16,8 +16,8 @@ import { BulkSourceFields } from '../bulk-source-fields';
 import { CornerFields } from '../corner-fields';
 import { GroupInspector } from '../group-inspector';
 import { MaskFields } from '../mask-fields';
-import { rangesCls } from '../styles.css';
-import { sectionCls, headingCls, gridCls, hintCls } from './styles.css';
+import { gridCls, headingCls, hintCls, rangesCls } from '../styles.css';
+import { sectionCls } from './styles.css';
 
 /** The smallest crop side the editor keeps, in parts of the source. */
 const CROP_MIN = 0.001;

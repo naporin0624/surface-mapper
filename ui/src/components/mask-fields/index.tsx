@@ -1,4 +1,4 @@
-import { fitCls, rangesCls } from '../styles.css';
+import { fitCls, gridCls, hintCls, rangesCls } from '../styles.css';
 import { useId, type Dispatch } from 'react';
 import { Button } from '@naporin0624/ui/button';
 import { ButtonGroup, type ButtonGroupOption } from '@naporin0624/ui/button-group';
@@ -13,7 +13,6 @@ import { boundsOf } from '../../geometry/rect';
 import type { Messages } from '../../i18n/messages';
 import { useT } from '../../i18n/use-t';
 import type { EllipseMask, PolygonMask, Surface } from '../../model/mapping';
-import { gridCls, hintCls } from '../inspector/styles.css';
 import { maskCls } from './styles.css';
 
 type FieldProps = { surface: Surface; dispatch: Dispatch<UiAction> };

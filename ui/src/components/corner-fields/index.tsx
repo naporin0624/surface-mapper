@@ -7,8 +7,7 @@ import type { CornerIndex, Selection, ShapeEdit } from '../../editor/state';
 import type { Messages } from '../../i18n/messages';
 import { useT } from '../../i18n/use-t';
 import type { Surface } from '../../model/mapping';
-import { gridCls } from '../inspector/styles.css';
-import { fitCls } from '../styles.css';
+import { fitCls, gridCls } from '../styles.css';
 import { cornerCls, wrapCls } from './styles.css';
 
 type FieldProps = { surface: Surface; dispatch: Dispatch<UiAction> };
