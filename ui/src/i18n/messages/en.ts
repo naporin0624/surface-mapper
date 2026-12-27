@@ -160,6 +160,7 @@ export const en: Messages = {
   underlayLoadFailed: 'Could not load the underlay image.',
   underlaySaveFailed: 'Could not save the underlay image. It will stay visible for this session.',
   underlayRemoveFailed: 'Could not delete the saved underlay image.',
+  underlayRenameFailed: 'Could not carry the saved underlay image over to the new name.',
   underlaySettingsFailed: 'Could not save the underlay settings.',
 
   errorEmptyResponse: 'Empty response from the plugin',

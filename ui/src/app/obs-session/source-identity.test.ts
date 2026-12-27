@@ -22,6 +22,15 @@ describe('createSourceIdentity', () => {
     expect(identity.follow(seen({ Map: 'u3', Other: 'u2' }))).toEqual([]);
   });
 
+  it('is unconfirmed after a failed request only while OBS is known to name uuids', () => {
+    const failed = seen('failed', { interrupted: true });
+    const identity = known();
+    identity.follow(failed);
+    expect(identity.isUnconfirmed(failed)).toBe(true);
+    identity.follow(seen(null));
+    expect(identity.isUnconfirmed(failed)).toBe(false);
+  });
+
   it('remembers a missing name until it comes back', () => {
     const identity = known();
     expect(identity.follow(seen({ Other: 'u2' }))).toEqual([]);

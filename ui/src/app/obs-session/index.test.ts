@@ -630,7 +630,10 @@ describe('createObsSession', () => {
       made.session.renameSource('Other', 'Wall');
       expect(made.session.getState().selectedSource).toBe('Map');
       expect(memoriesOf(made.storage)).toEqual(inDefaultObs({ A: 'Map' }));
-      expect(made.events).toEqual([{ type: 'sourceRenamed', from: 'Other', to: 'Wall' }]);
+      expect(made.events).toEqual([
+        { type: 'renaming', rename: { kind: 'source', url: 'ws://127.0.0.1:4455', collection: 'A', from: 'Other', to: 'Wall' } },
+        { type: 'sourceRenamed', from: 'Other', to: 'Wall' },
+      ]);
     });
 
     it('selecting null keeps the memory', async () => {

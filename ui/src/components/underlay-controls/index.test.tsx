@@ -151,6 +151,7 @@ describe('underlay controls per source and on failure', () => {
       },
       saveSettings: async () => undefined,
       remove: async () => undefined,
+      rename: async () => undefined,
     };
     const { store } = await renderEditor(broken);
     await choose();

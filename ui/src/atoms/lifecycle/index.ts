@@ -11,9 +11,12 @@ import {
   IMPORT_CHECKING,
   IMPORT_DISCONNECTED,
 } from '../../i18n/localize-error';
+import type { MappingRename } from '../../mapping-key';
 import { instancesAtom } from '../instances';
+import { renameCollapsedAtom } from '../layers';
 import { activateUnopenedMappingAtom } from '../mapping';
 import { reportErrorAtom } from '../toast';
+import { renameUnderlayAtom } from '../underlay';
 
 const reloadCatalog = (session: ObsSession) => (): void => {
   void session.reloadSources();
@@ -57,6 +60,11 @@ const closeUnselected = (sync: MappingSync, source: string | null): void => {
   if (source === null) sync.close();
 };
 
+const renameView = (set: Setter, rename: MappingRename): void => {
+  set(renameCollapsedAtom, rename);
+  void set(renameUnderlayAtom, rename);
+};
+
 const followSession =
   (session: ObsSession, sync: MappingSync, set: Setter) =>
   (e: ObsSessionEvent): void => {
@@ -69,6 +77,8 @@ const followSession =
         return reportDiscarded(set, sync.abandonReplaced(e.names), DISCARDED_RECREATED);
       case 'sourcesUnconfirmed':
         return reportDiscarded(set, sync.abandonUnsent(), DISCARDED_UNIDENTIFIED);
+      case 'renaming':
+        return renameView(set, e.rename);
       case 'sourceRenamed':
         return sync.renameSource(e.from, e.to);
       case 'selectedSourceChanged':
