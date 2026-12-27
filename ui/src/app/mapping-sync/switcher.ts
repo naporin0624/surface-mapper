@@ -62,6 +62,10 @@ const createActiveSlot = () => {
       active = null;
       return leaving;
     },
+    track: (): (() => boolean) => {
+      const opened = active;
+      return () => opened !== null && active === opened;
+    },
     startResync: resyncMode.start,
     dispose: resyncMode.dispose,
   };
@@ -97,11 +101,7 @@ const createOpener = (d: SwitcherDeps, { slot, draining, claims, isOnline }: Ope
 
   const open = (source: string, loaded: LoadResult): void => {
     const leaving = slot.current();
-    if (leaving?.source === source) return;
-    if (leaving?.ownedOverlay() === source) {
-      claims.keep(source);
-      leaving.disownOverlay();
-    }
+    if (leaving?.source() === source) return;
     leave();
     activate(source, loaded, draining.takeOver(source));
   };
@@ -117,7 +117,7 @@ const createReplacement =
     sources.forEach(claims.take);
     const droppedOld = draining.abandonReplaced(sources);
     const active = slot.current();
-    if (active === null || !sources.includes(active.source)) return droppedOld;
+    if (active === null || !sources.includes(active.source())) return droppedOld;
     slot.take();
     const dropped = active.abandonReplaced();
     emit({ type: 'sourceChanged', source: null });
@@ -126,15 +126,11 @@ const createReplacement =
 
 /** abandonReplaced() for the open and draining sources that are not listed any more. */
 const createRemoval =
-  ({ slot, draining, claims }: Omit<OpenerParts, 'isOnline'>, abandonReplaced: ReturnType<typeof createReplacement>) =>
+  ({ slot, draining }: Pick<OpenerParts, 'slot' | 'draining'>, abandonReplaced: ReturnType<typeof createReplacement>) =>
   (listed: readonly string[]): boolean => {
     const isGone = (source: string): boolean => !listed.includes(source);
     const active = slot.current();
-    const left = active !== null && isGone(active.source) ? active : null;
-    const overlay = left?.ownedOverlay() ?? null;
-    // renamed right before the disconnect: the overlay is still on under the new name
-    if (overlay !== null && !isGone(overlay)) claims.keep(overlay);
-    return abandonReplaced([...(left === null ? [] : [left.source]), ...draining.sources().filter(isGone)]);
+    return abandonReplaced([...(active === null ? [] : [active.source()]), ...draining.sources()].filter(isGone));
   };
 
 /** Owns the active source session, the old ones still delivering their last edit, and the online flag. */
@@ -153,24 +149,25 @@ export const createSwitcher = (d: SwitcherDeps) => {
   };
 
   const abandonAll = (): boolean => {
-    claims.keep(slot.current()?.ownedOverlay() ?? null);
+    const active = slot.current();
+    if (active?.ownsOverlay() === true) claims.keep(active.source());
     return abandonSessions(slot.take(), draining, d.emit);
   };
 
   const abandonReplaced = createReplacement({ slot, draining, claims }, d.emit);
 
-  const sourceRenamed = (from: string, to: string): void => {
-    slot.current()?.sourceRenamed(from, to);
+  /** The sessions go on under the new name, with everything they hold. */
+  const renameSource = (from: string, to: string): void => {
     claims.sourceRenamed(from, to);
+    draining.each((s) => s.rename(from, to));
+    if (slot.current()?.rename(from, to) === true) d.emit({ type: 'sourceChanged', source: to });
   };
 
   /** An overlay turned off elsewhere is no longer this dock's, even with no session open under its name. */
   const overlayChanged = (source: string, enabled: boolean): void => {
     const active = slot.current();
-    if (active?.source === source) active.adoptOverlay(enabled);
-    if (enabled) return;
-    claims.take(source);
-    if (active?.ownedOverlay() === source) active.disownOverlay();
+    if (active?.source() === source) active.adoptOverlay(enabled);
+    if (!enabled) claims.take(source);
   };
 
   const dispose = (): void => {
@@ -181,13 +178,14 @@ export const createSwitcher = (d: SwitcherDeps) => {
 
   return {
     current: slot.current,
+    trackOpen: slot.track,
     isOnline: connectivity.isOnline,
     open,
     close,
     abandonAll,
     abandonReplaced,
-    abandonRemoved: createRemoval({ slot, draining, claims }, abandonReplaced),
-    sourceRenamed,
+    abandonRemoved: createRemoval({ slot, draining }, abandonReplaced),
+    renameSource,
     overlayChanged,
     goOffline: connectivity.goOffline,
     reconnect: connectivity.reconnect,

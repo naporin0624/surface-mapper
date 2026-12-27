@@ -68,6 +68,7 @@ const mount = async (obs: ReturnType<typeof obsWith>) => {
     if (e.type === 'error') errors.push(e.message);
   });
   sync.watchRemote();
+  obs.client.onInputRenamed(sync.renameSource);
   await open(sync, 'Map');
   return { sync, errors };
 };

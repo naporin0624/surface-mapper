@@ -5,6 +5,9 @@ import { createMappingSync, type MappingSync } from '.';
 
 const REFUSED = { ok: false, error: 'source not found: Map' } as const;
 
+/** A refusal counts once no rename explains it. */
+const RENAME_WAIT_MS = 200;
+
 const mount = async (obs: FakeObs) => {
   const sync = createMappingSync({
     client: obs.client,
@@ -29,7 +32,7 @@ const toggleUnanswered = (obs: FakeObs, sync: MappingSync) => {
   sync.setOverlay(true);
   return async (r: VendorResult<{}>): Promise<void> => {
     answer.resolve(r);
-    await vi.advanceTimersByTimeAsync(0);
+    await vi.advanceTimersByTimeAsync(RENAME_WAIT_MS);
   };
 };
 

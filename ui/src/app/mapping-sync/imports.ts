@@ -3,10 +3,11 @@ import type { ObsClient } from '../../obs/client';
 import { canonicalJson } from '../../editor/state';
 import { EMPTY_RESPONSE } from '../../i18n/localize-error';
 import type { SessionState } from './session-state';
+import type { SourceName } from './source-name';
 
 export type ImportsDeps = {
   client: ObsClient;
-  source: string;
+  source: SourceName;
   state: SessionState;
   /** Sends an edit an import had displaced from the outbox. */
   restore: (edit: Mapping) => void;
@@ -74,7 +75,10 @@ const createCheck = ({ client, source, state, fail }: Pick<ImportsDeps, 'client'
     invalidate();
     const mine = token;
     if (state.unsent() !== null) return { copy: null, error: EMPTY_RESPONSE };
-    const r = await client.getMapping(source);
+    const r = await source.ask(
+      (name) => client.getMapping(name),
+      () => mine === token && state.online(),
+    );
     if (mine !== token || !state.online()) return null;
     if (r.ok) return { copy: r.mapping, error: EMPTY_RESPONSE };
     if (r.transport !== true) return { copy: null, error: r.error };
@@ -117,6 +121,18 @@ const createSettlement = ({ waiting, displaced, fail, onSettled }: SettlementDep
   return { accept, refuse, settle };
 };
 
+/** Numbers the writes to one source: an import sent again would overwrite whatever came after it. */
+const createWriteOrder = () => {
+  let newest = 0;
+  return {
+    next: (): number => {
+      newest = newest + 1;
+      return newest;
+    },
+    isNewest: (order: number): boolean => order === newest,
+  };
+};
+
 /** Direct writes to the plugin; each is settled by its answer or, when that was lost, by the check after a reconnect. */
 export const createImports = (d: ImportsDeps) => {
   const waiting = createWaitingList();
@@ -124,19 +140,22 @@ export const createImports = (d: ImportsDeps) => {
   const check = createCheck(d);
   const { accept, refuse, settle } = createSettlement({ ...d, waiting, displaced });
 
-  let order = 0;
+  const writes = createWriteOrder();
 
   const deliver = async (w: Waiting): Promise<void> => {
-    const r = await d.client.setMapping(d.source, w.mapping);
-    if (!waiting.all().includes(w)) return;
+    const isWaiting = (): boolean => waiting.all().includes(w);
+    const r = await d.source.ask(
+      (name) => d.client.setMapping(name, w.mapping),
+      () => isWaiting() && writes.isNewest(w.order) && d.state.online(),
+    );
+    if (!isWaiting()) return;
     if (r.ok) accept([w]);
     else refuse([w], r.error);
     settle(true);
   };
 
   const send = (mapping: Mapping, dropped: Mapping | null): Promise<boolean> => {
-    order = order + 1;
-    const mine = order;
+    const mine = writes.next();
     displaced.put(dropped, mine);
     return new Promise((resolve) => {
       const w = { order: mine, mapping, resolve };
@@ -159,6 +178,8 @@ export const createImports = (d: ImportsDeps) => {
 
   return {
     send,
+    /** Something newer was written: the imports still waiting must not be sent again. */
+    overtake: (): void => void writes.next(),
     lose,
     check: check.run,
     conclude,

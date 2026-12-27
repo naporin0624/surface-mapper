@@ -1,10 +1,11 @@
 import type { ObsClient, OverlayState } from '../../obs/client';
 import { selectedSurfaceIdsDeep } from '../../model/layers';
 import type { SessionState } from './session-state';
+import type { SourceName } from './source-name';
 
 export type OverlayDeps = {
   client: ObsClient;
-  source: string;
+  source: SourceName;
   state: SessionState;
   initial: boolean;
   /** Whether this dock had already turned it on, in an earlier session of the source. */
@@ -15,26 +16,11 @@ export type OverlayDeps = {
 
 const overlayOff = (): OverlayState => ({ enabled: false, selectedSurfaceIds: [], selectedCorner: null });
 
-/** Whose overlay it is: `owned` marks one this dock turned on itself, `target` the name OBS now has for the source. */
-const createOwnership = (source: string, initial: boolean) => {
-  let owned = initial;
-  let target = source;
-  return {
-    owned: (): boolean => owned,
-    setOwned: (value: boolean): void => {
-      owned = value;
-    },
-    target: (): string => target,
-    sourceRenamed: (from: string, to: string): void => {
-      if (target === from) target = to;
-    },
-  };
-};
-
 /** The plugin's overlay flag for one source. */
 export const createOverlayControl = (d: OverlayDeps) => {
   let enabled = d.initial;
-  const { owned, setOwned, target, sourceRenamed } = createOwnership(d.source, d.claimed && d.initial);
+  /** Whether this dock turned it on itself. */
+  let owned = d.claimed && d.initial;
 
   const live = (): boolean => d.state.online() && !d.state.closed();
 
@@ -51,14 +37,15 @@ export const createOverlayControl = (d: OverlayDeps) => {
 
   const sendSelection = (): void => {
     if (!live()) return;
-    void d.client.setOverlay(target(), selectionState());
+    void d.source.ask((name) => d.client.setOverlay(name, selectionState()), live);
   };
 
   const sendToggle = async (value: boolean): Promise<void> => {
-    const r = await d.client.setOverlay(target(), { enabled: value, ...selectionState() });
+    // a repeated request must not undo a later toggle
+    const r = await d.source.ask((name) => d.client.setOverlay(name, { enabled, ...selectionState() }), live);
     // a closed source may no longer exist under this name: its refusal says nothing useful
     if (r.ok || d.state.closed()) return;
-    setOwned(false);
+    owned = false;
     setFlag(!value);
     // offline, the source may be leaving with its scene collection; the reconnect reads the flag again
     if (d.state.online()) d.fail(r.error);
@@ -66,18 +53,18 @@ export const createOverlayControl = (d: OverlayDeps) => {
 
   const toggle = (value: boolean): void => {
     if (!live()) return;
-    setOwned(value);
+    owned = value;
     setFlag(value);
     void sendToggle(value);
   };
 
   const adopt = (value: boolean): void => {
-    setOwned(owned() && value);
+    owned = owned && value;
     setFlag(value);
   };
 
   const release = (): void => {
-    if (owned() && d.state.online()) void d.client.setOverlay(target(), overlayOff());
+    if (owned && d.state.online()) void d.client.setOverlay(d.source.current(), overlayOff());
   };
 
   return {
@@ -88,9 +75,6 @@ export const createOverlayControl = (d: OverlayDeps) => {
     adopt,
     follow: setFlag,
     release,
-    sourceRenamed,
-    /** The source whose overlay this dock turned on, if any. */
-    ownedSource: (): string | null => (owned() ? target() : null),
-    disown: (): void => setOwned(false),
+    owned: (): boolean => owned,
   };
 };

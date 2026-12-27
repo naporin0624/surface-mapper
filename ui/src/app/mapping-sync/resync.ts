@@ -3,10 +3,11 @@ import type { ObsClient } from '../../obs/client';
 import { createDivergenceResync } from './divergence-resync';
 import { createIdleResync } from './idle-resync';
 import type { ResyncSnapshot } from './session-state';
+import type { SourceName } from './source-name';
 
 export type ResyncDeps = {
   client: ObsClient;
-  source: string;
+  source: SourceName;
   idleMs: number;
   setTimer: (fn: () => void, ms: number) => unknown;
   clearTimer: (handle: unknown) => void;
@@ -21,7 +22,10 @@ export const createResync = (d: ResyncDeps) => {
   let running: Running | null = null;
 
   const fetchMapping = async (): Promise<Mapping | null> => {
-    const r = await d.client.getMapping(d.source);
+    const r = await d.source.ask(
+      (name) => d.client.getMapping(name),
+      () => running !== null,
+    );
     return r.ok ? r.mapping : null;
   };
 

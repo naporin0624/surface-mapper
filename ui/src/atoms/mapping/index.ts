@@ -166,9 +166,10 @@ export const importAtom = atom(null, async (get, set, target: ImportTarget, mapp
   if (!set(confirmImportTargetAtom, target)) return false;
   const instances = get(instancesAtom);
   const { sync } = instances;
+  const isSameOpen = sync.trackOpen();
   const outcome = await importOutcome(instances, mapping);
   if (outcome === 'lost') set(reportErrorAtom, EMPTY_RESPONSE);
   if (outcome !== 'accepted') return false;
-  if (sync.getState().online && isStillOpen(get, target)) await sync.reload();
+  if (sync.getState().online && (isSameOpen() || isStillOpen(get, target))) await sync.reload();
   return true;
 });

@@ -39,6 +39,8 @@ export type ObsSessionEvent =
   | { type: 'collectionSwitched' }
   /** Emitted before the state moves on: these names now belong to other sources than before. */
   | { type: 'sourcesRecreated'; names: readonly string[] }
+  /** Emitted after the selection has followed. */
+  | { type: 'sourceRenamed'; from: string; to: string }
   | { type: 'paused' }
   /** The lists and the selection now agree: loads and held edits may go ahead. */
   | { type: 'listSettled'; switched: boolean; recreated: boolean; reselected: boolean };
