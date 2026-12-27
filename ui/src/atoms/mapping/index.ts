@@ -11,7 +11,7 @@ import { messagesAtom } from '../../i18n/messages-atom';
 import { MAX_TREE_DEPTH } from '../../model/validate-tree';
 import { commandAtom } from '../command';
 import { instancesAtom } from '../instances';
-import { collapsedGroupsAtom } from '../layers';
+import { pruneCollapsedAtom } from '../layers';
 import { loadGenerationAtom, pausedAtom, resumesAtom, selectedSourceAtom } from '../session';
 import { streamAtom } from '../stream';
 import { reportErrorAtom } from '../toast';
@@ -80,12 +80,6 @@ export const activateUnopenedMappingAtom = atom(null, (get, set, reselected: boo
   if (!reselected && !isLiveFor(get(syncStateAtom), get(selectedSourceAtom))) void set(activateMappingAtom);
 });
 
-const prunedCollapsed = (collapsed: ReadonlySet<string>, mapping: Mapping): ReadonlySet<string> | null => {
-  const alive = new Set(mapping.groups.map((g) => g.id));
-  const kept = [...collapsed].filter((id) => alive.has(id));
-  return kept.length === collapsed.size ? null : new Set(kept);
-};
-
 /** Stamps the locale's default names on the actions that create items. */
 const withNaming = (action: UiAction, naming: Naming): Action => {
   switch (action.type) {
@@ -102,10 +96,10 @@ const withNaming = (action: UiAction, naming: Naming): Action => {
 export const dispatchAtom = atom(null, (get, set, action: UiAction): void => {
   const { sync } = get(instancesAtom);
   sync.dispatch(withNaming(action, namingOf(get(messagesAtom))));
-  const mapping = sync.getState().editor?.mapping;
-  const pruned = mapping === undefined ? null : prunedCollapsed(get(collapsedGroupsAtom), mapping);
-  if (pruned !== null) set(collapsedGroupsAtom, pruned);
+  const { source, editor } = sync.getState();
+  if (source !== null && editor !== null) set(pruneCollapsedAtom, source, new Set(editor.mapping.groups.map((g) => g.id)));
 });
+
 const problemText = (t: Messages, problem: Exclude<GroupProblem, 'empty'>): string => {
   switch (problem) {
     case 'mixedParents':
