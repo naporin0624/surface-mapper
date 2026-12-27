@@ -49,7 +49,7 @@ export const SurfaceList = ({ mapping, selection, inputs, dispatch, onReloadInpu
         <IconButton aria-label={t.add} tooltip={t.add} variant="solid" unavailable={chosen === '' ? {} : undefined} onPress={() => dispatch({ type: 'addSurface', source: chosen })}>
           <PlusIcon />
         </IconButton>
-        <IconButton aria-label={t.delete} tooltip={t.delete} unavailable={nothingSelected ? {} : undefined} onPress={() => dispatch({ type: 'removeSelected' })}>
+        <IconButton aria-label={t.delete} tooltip={t.delete} unavailable={nothingSelected ? {} : undefined} onPress={() => dispatch({ type: 'removeLayers' })}>
           <TrashIcon />
         </IconButton>
       </div>

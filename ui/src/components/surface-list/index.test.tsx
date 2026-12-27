@@ -36,10 +36,10 @@ describe('SurfaceList', () => {
     expect(screen.getByRole('button', { name: '削除' }).getAttribute('aria-disabled')).toBe('true');
   });
 
-  it('deleting a selected group dispatches removeSelected', async () => {
+  it('deleting a selected group dispatches removeLayers', async () => {
     const dispatch = mount(withGroup(), { surfaceIds: [], groupIds: ['g-1'], corner: null });
     await userEvent.click(screen.getByRole('button', { name: '削除' }));
-    expect(dispatch).toHaveBeenCalledWith({ type: 'removeSelected' });
+    expect(dispatch).toHaveBeenCalledWith({ type: 'removeLayers' });
   });
 
   it('shows the hint when there are no surfaces and no groups', () => {

@@ -37,6 +37,7 @@ export type Action =
   | ({ type: 'tileGroup'; groupId: string } & LineTile)
   | { type: 'addSurface'; source: string; naming: Naming }
   | { type: 'removeSelected' }
+  | { type: 'removeLayers' }
   | { type: 'duplicateSelected'; naming: Naming }
   | { type: 'group'; naming: Naming }
   | { type: 'ungroup' }
@@ -72,6 +73,7 @@ const DRAG_BLOCKED: ReadonlySet<Action['type']> = new Set([
   'tileGroup',
   'addSurface',
   'removeSelected',
+  'removeLayers',
   'duplicateSelected',
   'group',
   'ungroup',
@@ -161,10 +163,15 @@ const verticesRemoved = (s: EditorState, edit: ShapeEdit & { vertex: number }): 
   return { ...committed, shapeEdit: { ...edit, vertex: null } };
 };
 
-const removedSelected = (s: EditorState): EditorState => {
-  if (s.shapeEdit !== null) return s.shapeEdit.vertex === null ? s : verticesRemoved(s, { ...s.shapeEdit, vertex: s.shapeEdit.vertex });
+const removedLayers = (s: EditorState): EditorState => {
   const next = commit(s, removeItems(s.mapping, selectedItemIds(s.selection)));
   return next === s ? s : { ...next, selection: emptySelection() };
+};
+
+// The Delete key: during a shape edit it only ever takes a vertex.
+const removedSelected = (s: EditorState): EditorState => {
+  if (s.shapeEdit === null) return removedLayers(s);
+  return s.shapeEdit.vertex === null ? s : verticesRemoved(s, { ...s.shapeEdit, vertex: s.shapeEdit.vertex });
 };
 
 const moveAll = (m: Mapping, deltas: ReadonlyMap<string, Point>): Mapping => [...deltas].reduce((acc, [id, d]) => moveItem(acc, id, d), m);
@@ -329,6 +336,7 @@ const handlers: Handlers = {
     return { ...next, selection: { surfaceIds: [created.id], groupIds: [], corner: null } };
   },
   removeSelected: removedSelected,
+  removeLayers: removedLayers,
   duplicateSelected: (s, a) => {
     const { mapping, newSurfaceIds, newGroupIds } = duplicateItems(s.mapping, selectedItemIds(s.selection), a.naming.copy);
     const next = commit(s, mapping);

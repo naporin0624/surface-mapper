@@ -1019,6 +1019,38 @@ describe('shape edit', () => {
   });
 });
 
+describe('removeLayers', () => {
+  const triangle: Mask = {
+    type: 'polygon',
+    points: [
+      [0, 0],
+      [1, 0],
+      [1, 1],
+      [0, 1],
+    ],
+  };
+  const editing = () => run(initialEditorState(mk({ ...surf('a', 0, 0), mask: triangle }, surf('b', 100, 0))), sel(['a']), { type: 'enterShapeEdit', surfaceId: 'a' });
+  const ids = (s: EditorState): string[] => s.mapping.surfaces.map((x) => x.id);
+
+  it.each([null, 1])('deletes the layer during shape edit with vertex %s', (vertex) => {
+    const s = run(editing(), { type: 'selectVertex', index: vertex }, { type: 'removeLayers' });
+    expect(ids(s)).toEqual(['b']);
+    expect(s.selection).toEqual({ surfaceIds: [], groupIds: [], corner: null });
+    expect(s.shapeEdit).toBeNull();
+  });
+
+  it('undo restores the layer with every vertex', () => {
+    const s = run(editing(), { type: 'selectVertex', index: 1 }, { type: 'removeLayers' }, { type: 'undo' });
+    expect(ids(s)).toEqual(['a', 'b']);
+    expect(s.mapping.surfaces[0]?.mask).toEqual(triangle);
+  });
+
+  it('is ignored while dragging', () => {
+    const d = run(editing(), { type: 'dragStart' });
+    expect(run(d, { type: 'removeLayers' })).toBe(d);
+  });
+});
+
 describe('setSources', () => {
   const trio = () => initialEditorState(mk({ ...surf('a', 0, 0), source: 'cam-A' }, { ...surf('b', 20, 0), source: '' }, surf('c', 40, 0)));
 
