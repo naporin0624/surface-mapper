@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { localeAtom } from '../../i18n/locale';
 import { EMPTY_RESPONSE } from '../../i18n/localize-error';
 import { shownNotices } from '../../test/notices';
-import { reportErrorAtom, toastQueueAtom } from '.';
+import { reportErrorAtom, reportExportedAtom, toastQueueAtom } from '.';
 
 const closeFirst = (store: ReturnType<typeof createStore>): void => {
   const queue = store.get(toastQueueAtom);
@@ -40,5 +40,22 @@ describe('toast atoms', () => {
     store.set(localeAtom, 'en');
     store.set(reportErrorAtom, EMPTY_RESPONSE);
     expect(shownNotices(store)).toEqual(['Empty response from the plugin']);
+  });
+
+  it.each([
+    ['ja', 'エクスポート', 'Mapping を JSON ファイルにエクスポートしました。'],
+    ['en', 'Export', 'Exported the Mapping as a JSON file.'],
+  ] as const)('reports an export as a success notice (%s)', (locale, title, description) => {
+    const store = createStore();
+    store.set(localeAtom, locale);
+    store.set(reportExportedAtom);
+    expect(store.get(toastQueueAtom).visibleToasts.map((toast) => toast.content)).toEqual([{ title, description, tone: 'ok' }]);
+  });
+
+  it('shows one notice for repeated exports', () => {
+    const store = createStore();
+    store.set(reportExportedAtom);
+    store.set(reportExportedAtom);
+    expect(shownNotices(store)).toHaveLength(1);
   });
 });

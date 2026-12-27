@@ -20,6 +20,7 @@ type Props = {
   onConfirmTarget: (target: ImportTarget) => boolean;
   onApply: (target: ImportTarget, m: Mapping) => Promise<boolean>;
   onError: (text: string) => void;
+  onExported: () => void;
 };
 
 /** Null when the file cannot be read, e.g. it was moved or deleted after it was picked. */
@@ -32,7 +33,7 @@ const readText = async (file: File): Promise<string | null> => {
 };
 
 /** Reads a picked file, then applies it or keeps it until the resolution mismatch is decided. */
-const useImport = ({ mapping, target, onConfirmTarget, onApply, onError }: Omit<Props, 'importUnavailable'>) => {
+const useImport = ({ mapping, target, onConfirmTarget, onApply, onError }: Omit<Props, 'importUnavailable' | 'onExported'>) => {
   const t = useT();
   const [mismatch, setMismatch] = useState<Mismatch | null>(null);
 
@@ -58,7 +59,7 @@ const useImport = ({ mapping, target, onConfirmTarget, onApply, onError }: Omit<
 };
 
 /** Import (file input) and Export (download) buttons for the toolbar. */
-export const ImportExport = ({ importUnavailable, ...rest }: Props) => {
+export const ImportExport = ({ importUnavailable, onExported, ...rest }: Props) => {
   const t = useT();
   const fileRef = useRef<HTMLInputElement>(null);
   const { mismatch, onFile, decide, cancel } = useImport(rest);
@@ -81,7 +82,14 @@ export const ImportExport = ({ importUnavailable, ...rest }: Props) => {
           void onFile(file);
         }}
       />
-      <IconButton aria-label={t.exportButton} tooltip={t.exportButton} onPress={() => downloadMapping(rest.mapping)}>
+      <IconButton
+        aria-label={t.exportButton}
+        tooltip={t.exportButton}
+        onPress={() => {
+          downloadMapping(rest.mapping);
+          onExported();
+        }}
+      >
         <ExportIcon />
       </IconButton>
       {mismatch === null ? null : (

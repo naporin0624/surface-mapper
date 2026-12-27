@@ -60,3 +60,8 @@ export const reportErrorAtom = atom(null, (get, _set, text: string): void => {
   const t = get(messagesAtom);
   get(toastQueueAtom).add({ title: t.toastTitle, description: localizeError(t, text), tone: 'danger' }, { timeout: MIN_TIMEOUT_MS });
 });
+
+export const reportExportedAtom = atom(null, (get): void => {
+  const t = get(messagesAtom);
+  get(toastQueueAtom).add({ title: t.exportButton, description: t.exportedNotice, tone: 'ok' }, { timeout: MIN_TIMEOUT_MS });
+});

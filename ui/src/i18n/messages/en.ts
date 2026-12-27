@@ -70,6 +70,7 @@ export const en: Messages = {
 
   importButton: 'Import',
   exportButton: 'Export',
+  exportedNotice: 'Exported the Mapping as a JSON file.',
   importFileLabel: 'JSON file to import',
   importTitle: 'Resolution mismatch',
   importResolution: (json, current) => `JSON: ${json} / Current: ${current}`,
