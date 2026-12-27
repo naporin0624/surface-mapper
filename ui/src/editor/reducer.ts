@@ -294,6 +294,28 @@ const legacyEchoIndex = (inFlight: readonly InFlightEntry[], mapping: Mapping): 
 const ownEchoIndex = (inFlight: readonly InFlightEntry[], requestId: string | null, mapping: Mapping): number =>
   requestId === null ? legacyEchoIndex(inFlight, mapping) : idEchoIndex(inFlight, requestId);
 
+const showRemote = (s: EditorState, mapping: Mapping): EditorState => ({ ...s, mapping, selection: pruneSelection(s.selection, mapping) });
+
+/** `overwritten`: own edits not confirmed yet may replace the foreign mapping in the plugin. */
+const foreignReceived = (s: EditorState, mapping: Mapping, overwritten: boolean): EditorState =>
+  s.dragging ? { ...s, pendingRemote: mapping, needsResync: s.needsResync || overwritten } : { ...showRemote(s, mapping), needsResync: overwritten };
+
+/** Shows the remote held during a drag that changed nothing; whatever the drag itself sent may be newer in the plugin. */
+const settledRemote = (s: EditorState, changed: boolean, sent: boolean): EditorState => {
+  const held = s.pendingRemote;
+  if (held === null) return s;
+  const shown = changed ? s : showRemote(s, held);
+  return { ...shown, pendingRemote: null, needsResync: s.needsResync || sent };
+};
+
+const dragEnded = (s: EditorState): EditorState => {
+  const start = s.past.at(-1);
+  // A drag that ended where it started leaves no undo step and keeps redo.
+  const changed = start === undefined || canonicalJson(start) !== canonicalJson(s.mapping);
+  const history = changed ? { future: [] } : { past: s.past.slice(0, -1) };
+  return settledRemote({ ...s, ...history, dragging: false }, changed, start !== s.mapping);
+};
+
 /** The plugin copy fetched after quiet is the truth: local keeps its reference when equal, and no send is awaited any more. */
 const reconciled = (s: EditorState, snapshot: Mapping): EditorState => {
   const same = canonicalJson(snapshot) === canonicalJson(s.mapping);
@@ -318,14 +340,7 @@ const handlers: Handlers = {
           mapSurface(s.mapping, a.surfaceId, (x) => translateSurface(x, a.dx, a.dy)),
         ),
   dragItems: (s, a) => replaceLive(s, moveAll(s.mapping, new Map(a.ids.map((id): [string, Point] => [id, [a.dx, a.dy]])))),
-  dragEnd: (s) => {
-    if (!s.dragging) return s;
-    const last = s.past.at(-1);
-    // A drag that ended where it started leaves no undo step and keeps redo.
-    const unchanged = last !== undefined && canonicalJson(last) === canonicalJson(s.mapping);
-    const history = unchanged ? { past: s.past.slice(0, -1) } : { future: [] };
-    return { ...s, ...history, dragging: false, pendingRemote: null };
-  },
+  dragEnd: (s) => (s.dragging ? dragEnded(s) : s),
   nudge: (s, a) => (s.selection.corner === null && movableItems(s.mapping, s.selection).length === 0 ? s : nudgeCommitted(s, nudged(s, a.dx, a.dy), a.repeat === true)),
   setCorner: (s, a) => commit(s, followCorner(s.mapping, a.surfaceId, a.index, a.to)),
   setBounds: (s, a) =>
@@ -372,12 +387,11 @@ const handlers: Handlers = {
   redo: (s) => travel(s, 'future'),
   sent: (s, a) => ({ ...s, inFlight: [...s.inFlight, { requestId: a.requestId, json: a.json }].slice(-IN_FLIGHT_LIMIT) }),
   remote: (s, a) => {
-    if (s.dragging) return { ...s, pendingRemote: a.mapping };
     const at = ownEchoIndex(s.inFlight, a.requestId, a.mapping);
     // An own echo only consumes its in-flight entries; local edits made during the round trip must not flash back.
     // (An unmatched id of ours is a late echo: staleEcho flags the resync.)
     if (at >= 0) return { ...s, inFlight: s.inFlight.slice(at + 1) };
-    return { ...s, mapping: a.mapping, selection: pruneSelection(s.selection, a.mapping), needsResync: s.inFlight.length > 0 || a.unsent === true };
+    return foreignReceived(s, a.mapping, s.inFlight.length > 0 || a.unsent === true);
   },
   resynced: (s, a) => (s.dragging ? { ...s, pendingRemote: a.mapping } : reconciled(s, a.mapping)),
   staleEcho: (s) => ({ ...s, needsResync: true }),
