@@ -21,8 +21,8 @@ const svg = (rect = PASTEBOARD_RECT): SVGSVGElement =>
     releasePointerCapture: vi.fn(),
   }) as unknown as SVGSVGElement;
 
-const pointer = (x: number, y: number, altKey = false, mods: { shiftKey?: boolean; metaKey?: boolean } = {}): Pointer =>
-  ({ clientX: x, clientY: y, altKey, pointerId: 1, shiftKey: false, metaKey: false, ...mods, stopPropagation: vi.fn() }) as unknown as Pointer;
+const pointer = (x: number, y: number, altKey = false, mods: { shiftKey?: boolean; metaKey?: boolean; ctrlKey?: boolean; button?: number } = {}): Pointer =>
+  ({ clientX: x, clientY: y, altKey, pointerId: 1, button: 0, shiftKey: false, metaKey: false, ...mods, stopPropagation: vi.fn() }) as unknown as Pointer;
 
 const setup = () => {
   const surfaces = [surf('a', 0, 0, 100, 100), surf('b', 1000, 300, 100, 50)];
@@ -352,5 +352,55 @@ describe('useStageDrag mask drags', () => {
     expect(set?.mask.points[1]?.[0]).toBeCloseTo(0.5);
     expect(set?.mask.points[1]?.[1]).toBeCloseTo(0.2);
     expect(box.state.shapeEdit).toEqual({ surfaceId: 'a', vertex: 1 });
+  });
+});
+
+describe('useStageDrag mouse buttons', () => {
+  const OTHER_BUTTONS = [
+    { name: 'middle', button: 1 },
+    { name: 'right', button: 2 },
+  ] as const;
+  type Press = (d: ReturnType<typeof useStageDrag>, button: number) => void;
+  const at = (x: number, y: number, button: number): Pointer => pointer(x, y, true, { button });
+
+  const PRESSES: readonly { place: string; press: Press }[] = [
+    { place: 'the background', press: (d, button) => d.onBackgroundDown(at(800, 800, button)) },
+    { place: 'a corner', press: (d, button) => d.onCornerDown(at(500, 0, button), 's3', 0) },
+    { place: 'a surface', press: (d, button) => d.onSurfaceDown(at(550, 50, button), 's3') },
+    { place: 'a group', press: (d, button) => d.onGroupDown(at(50, 50, button), 'g1') },
+  ];
+  const EDIT_PRESSES: readonly { place: string; press: Press }[] = [
+    { place: 'the background', press: (d, button) => d.onBackgroundDown(at(300, 300, button)) },
+    { place: 'another surface', press: (d, button) => d.onSurfaceDown(at(550, 50, button), 'b') },
+    { place: 'the mask body', press: (d, button) => d.onMaskHandleDown(at(50, 50, button), 'a', 'body') },
+    { place: 'a vertex', press: (d, button) => d.onMaskHandleDown(at(80, 80, button), 'a', { vertex: 2 }) },
+    { place: 'an edge', press: (d, button) => d.onMaskEdgeDown(at(50, 20, button), 'a', 0) },
+  ];
+
+  describe.each(OTHER_BUTTONS)('$name button', ({ button }) => {
+    it.each(PRESSES)('does nothing when $place is pressed and dragged', ({ press }) => {
+      const { dispatch, step } = live(grouped(), { type: 'select', selection: { ...emptySelection(), groupIds: ['g1'] } });
+      step((d) => press(d, button));
+      step((d) => d.onMove(pointer(700, 700, true)));
+      expect(dispatch).not.toHaveBeenCalled();
+    });
+    it.each(EDIT_PRESSES)('does nothing when $place is pressed and dragged in shape edit', ({ press }) => {
+      const { dispatch, step } = editing(square);
+      step((d) => press(d, button));
+      step((d) => d.onMove(pointer(700, 700, true)));
+      expect(dispatch).not.toHaveBeenCalled();
+    });
+  });
+
+  it('ends a primary drag even when the right button is the last one released', () => {
+    const { box, step } = live(grouped());
+    step((d) => d.onSurfaceDown(pointer(550, 50), 's3'));
+    step((d) => d.onUp(pointer(550, 50, false, { button: 2 })));
+    expect(box.state.dragging).toBe(false);
+  });
+  it('treats Ctrl+press as a primary press', () => {
+    const { dispatch, step } = live(grouped());
+    step((d) => d.onSurfaceDown(pointer(550, 50, false, { ctrlKey: true }), 's3'));
+    expect(types(dispatch)).toEqual(['select', 'dragStart']);
   });
 });
