@@ -149,6 +149,8 @@ export const createMappingSync = (deps: MappingSyncDeps) => {
     abandonAll: (): boolean => !disposed && switcher.abandonAll(),
     /** abandonAll() for the sources of these names only, which other sources have replaced. */
     abandonReplaced: (sources: readonly string[]): boolean => !disposed && switcher.abandonReplaced(sources),
+    /** abandonAll() for the sources missing from this complete list. */
+    abandonRemoved: (listed: readonly string[]): boolean => !disposed && switcher.abandonRemoved(listed),
     dispatch: (action: Action): void => switcher.current()?.dispatch(action),
     /** Marks offline: edits stay pending and nothing is sent until reconnect(). */
     goOffline: live(switcher.goOffline),
