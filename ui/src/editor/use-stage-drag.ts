@@ -242,6 +242,14 @@ const maskPresses = (s: EditorState, dispatch: Dispatch<UiAction>, toCanvas: Geo
   },
 });
 
+type Press<A extends readonly unknown[]> = (e: Pointer, ...args: A) => void;
+
+const primaryOnly =
+  <A extends readonly unknown[]>(press: Press<A>): Press<A> =>
+  (e, ...args) => {
+    if (e.button === 0) press(e, ...args);
+  };
+
 /** Pointer interaction for the stage: picking, drilling, shape edit, and corner, surface, group and mask drags, with snapping (Option/Alt disables it). */
 export const useStageDrag = ({ state, dispatch, svgRef, scale }: Args): StageDrag => {
   const drag = useRef<Drag | null>(null);
@@ -257,16 +265,21 @@ export const useStageDrag = ({ state, dispatch, svgRef, scale }: Args): StageDra
     drag.current = next;
   };
 
+  const nodes = nodePresses(state, dispatch, toCanvas, begin);
+  const masks = maskPresses(state, dispatch, toCanvas, begin);
+
   return {
     guides,
-    onBackgroundDown: (e) => backgroundPress(state, dispatch, toCanvas(e)),
-    onCornerDown: (e, surfaceId, index) => {
+    onBackgroundDown: primaryOnly((e) => backgroundPress(state, dispatch, toCanvas(e))),
+    onCornerDown: primaryOnly((e, surfaceId: string, index: CornerIndex) => {
       e.stopPropagation();
       dispatch({ type: 'select', selection: { surfaceIds: [surfaceId], groupIds: [], corner: { surfaceId, index } } });
       begin(e, { kind: 'corner', surfaceId, index });
-    },
-    ...nodePresses(state, dispatch, toCanvas, begin),
-    ...maskPresses(state, dispatch, toCanvas, begin),
+    }),
+    onSurfaceDown: primaryOnly(nodes.onSurfaceDown),
+    onGroupDown: primaryOnly(nodes.onGroupDown),
+    onMaskHandleDown: primaryOnly(masks.onMaskHandleDown),
+    onMaskEdgeDown: primaryOnly(masks.onMaskEdgeDown),
     onDoubleClick: (e) => {
       if (state.shapeEdit === null) drill({ mapping, selection, dispatch }, toCanvas(e));
     },
