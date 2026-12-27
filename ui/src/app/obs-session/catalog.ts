@@ -1,17 +1,17 @@
 import type { MappingSourceInfo, ObsClient, VendorResult } from '../../obs/client';
 import { createListRetry } from './list-retry';
-import type { SourceUuids } from './source-identity';
+import type { UuidAnswer } from './source-identity';
 
 export type SourcesResult = VendorResult<{ sources: MappingSourceInfo[] }>;
 
-/** One answer from OBS; a null collection could not be named, null collections or uuids could not be listed. */
-export type Listing = { collection: string | null; collections: readonly string[] | null; uuids: SourceUuids | null; result: SourcesResult };
+/** One answer from OBS; a null collection could not be named, null collections could not be listed. */
+export type Listing = { collection: string | null; collections: readonly string[] | null; uuids: UuidAnswer; result: SourcesResult };
 
 export type CatalogDeps = {
   client: () => ObsClient;
   /** Whether a failed source list is worth retrying before it counts. */
   retries: () => boolean;
-  /** Whether the list may be a collection still loading under its new name, so that a later one should decide. */
+  /** Whether a later list should decide instead, e.g. as the collection may still be loading. */
   unfinished: (listing: Listing) => boolean;
   onSources: (listing: Listing) => void;
   /** A failed list that will be retried. */

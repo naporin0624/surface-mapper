@@ -1,11 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { messagesAtom } from '../../i18n/messages-atom';
 import type { Mapping } from '../../model/mapping';
-import { fakeObs, mapping, withCollections, type FakeObs } from '../../test/fake-obs';
+import { fakeObs, mapping, withCollections, type Collections, type FakeObs } from '../../test/fake-obs';
 import { recordNotices } from '../../test/notices';
 import { buildStore, settle } from '../../test/store-harness';
 import { activateMappingAtom, importAtom, importTargetAtom, mappingViewAtom, setOverlayAtom } from '../mapping';
-import { selectSourceAtom } from '../session';
+import { loadGenerationAtom, selectSourceAtom } from '../session';
 import { lifecycleAtom } from '.';
 
 const RETRY_MS = 5000;
@@ -16,7 +16,8 @@ const never = <T>(): Promise<T> => new Promise<T>(noop);
 const opened = async (prepare: (obs: FakeObs) => unknown = noop) => {
   const sources: Record<string, Mapping> = { Map: mapping(10), Other: mapping(20) };
   const obs = fakeObs(mapping(10));
-  const world = withCollections(obs, { A: sources }, 'A');
+  const collections: Collections = { A: sources, B: { Map: mapping(40) } };
+  const world = withCollections(obs, collections, 'A');
   prepare(obs);
   const { store, instances } = buildStore(obs);
   const { sync } = instances;
@@ -33,6 +34,7 @@ const opened = async (prepare: (obs: FakeObs) => unknown = noop) => {
   return {
     obs,
     world,
+    collections,
     sources,
     store,
     sync,
@@ -43,6 +45,7 @@ const opened = async (prepare: (obs: FakeObs) => unknown = noop) => {
     grid: (): number | undefined => sync.getState().editor?.mapping.grid.size,
     sent: (): [string, number][] => obs.setMapping.mock.calls.map(([name, m]) => [name, m.grid.size]),
     discarded: store.get(messagesAtom).errorDiscardedRecreated,
+    unconfirmed: store.get(messagesAtom).errorDiscardedUnidentified,
     noAnswer: store.get(messagesAtom).errorEmptyResponse,
   };
 };
@@ -257,9 +260,140 @@ describe('a Mapping that is still the same source', () => {
     await sendsAsBefore(await opened((obs) => delete obs.client.listMappingUuids));
   });
 
-  it('gets the held edit as before when asking for uuids fails after the reconnect', async () => {
+  it('gets the held edit as before when the OBS that comes back names no uuids', async () => {
     const made = await opened();
     made.obs.listMappingUuids.mockResolvedValue(null);
     await sendsAsBefore(made);
+  });
+});
+
+describe('a Mapping whose uuid cannot be read after a reconnect', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  /** Reopened after 0.5 seconds, then asked 4 times within 3.5 seconds. */
+  const REOPENED_MS = 500;
+  const GIVE_UP_MS = 3500;
+
+  it('is not overwritten by the held edit when it was recreated and the next request tells so', async () => {
+    const { obs, world, edit, reconnect, grid, sent, notices, discarded } = await opened();
+    obs.dropSocket();
+    edit(30);
+    world.recreate('Map', mapping(77));
+    obs.listMappingUuids.mockResolvedValueOnce('failed');
+    await reconnect();
+    expect(sent()).toEqual([]);
+    expect(grid()).toBe(77);
+    expect(notices()).toEqual([discarded]);
+  });
+
+  it('gets the held edit when the next request shows that it is still the same', async () => {
+    const { obs, edit, reconnect, sent, notices } = await opened();
+    obs.dropSocket();
+    edit(30);
+    obs.listMappingUuids.mockResolvedValueOnce('failed');
+    await reconnect();
+    expect(sent()).toEqual([['Map', 30]]);
+    expect(notices()).toEqual([]);
+  });
+
+  it('is read from OBS instead of getting the held edit once every request has failed', async () => {
+    const { obs, edit, grid, sent, notices, unconfirmed } = await opened();
+    obs.dropSocket();
+    edit(30);
+    obs.listMappingUuids.mockResolvedValue('failed');
+    await settle(REOPENED_MS + GIVE_UP_MS - 1);
+    expect(notices()).toEqual([]);
+    await settle(1);
+    expect(sent()).toEqual([]);
+    expect(grid()).toBe(10);
+    expect(notices()).toEqual([unconfirmed]);
+    edit(50);
+    await settle(100);
+    expect(sent()).toEqual([['Map', 50]]);
+  });
+
+  it('is not overwritten by the held edit when every request fails again after a later disconnect', async () => {
+    const { obs, world, edit, reconnect, grid, sent, notices, unconfirmed } = await opened();
+    obs.listMappingUuids.mockResolvedValue('failed');
+    obs.dropSocket();
+    await reconnect();
+    expect(notices()).toEqual([]);
+    obs.dropSocket();
+    edit(60);
+    world.recreate('Map', mapping(77));
+    await reconnect();
+    expect(sent()).toEqual([]);
+    expect(grid()).toBe(77);
+    expect(notices()).toEqual([unconfirmed]);
+  });
+
+  it('does not get the edit of a Mapping left before the reconnect either, and the open one stays', async () => {
+    const { obs, open, edit, sync, reconnect, sent, notices, unconfirmed } = await opened();
+    obs.setMapping.mockImplementationOnce(never);
+    edit(30);
+    await open('Other');
+    const isSameOpen = sync.trackOpen();
+    obs.dropSocket();
+    obs.listMappingUuids.mockResolvedValue('failed');
+    await reconnect();
+    expect(sent()).toEqual([['Map', 30]]);
+    expect(isSameOpen()).toBe(true);
+    expect(notices()).toEqual([unconfirmed]);
+  });
+
+  it('keeps the undo history when nothing was unsent', async () => {
+    const { obs, edit, sync, reconnect, notices } = await opened();
+    edit(30);
+    await settle(100);
+    obs.dropSocket();
+    obs.listMappingUuids.mockResolvedValue('failed');
+    await reconnect();
+    expect(sync.getState().editor?.past).toHaveLength(1);
+    expect(notices()).toEqual([]);
+  });
+
+  it('still has its overlay switched off when this dock had turned it on', async () => {
+    const { obs, store, open, edit, reconnect } = await opened();
+    store.set(setOverlayAtom, true);
+    obs.dropSocket();
+    edit(30);
+    obs.listMappingUuids.mockResolvedValue('failed');
+    obs.getMapping.mockImplementation(async (name) => ({ ok: true, mapping: mapping(10), overlayEnabled: name === 'Map' }));
+    await reconnect();
+    await open('Other');
+    expect(obs.setOverlay).toHaveBeenCalledWith('Map', expect.objectContaining({ enabled: false }));
+  });
+
+  it('does not hold up a switch to another collection', async () => {
+    const { obs, world, store } = await opened();
+    obs.dropSocket();
+    world.moveTo('B');
+    obs.listMappingUuids.mockResolvedValue('failed');
+    await settle(REOPENED_MS);
+    expect(store.get(loadGenerationAtom)).toBe(1);
+  });
+
+  it('gets the edit made while the renamed collection was read, once the next request answers', async () => {
+    const uuids = new Map([
+      ['Map', 'u1'],
+      ['Other', 'u2'],
+    ]);
+    const { obs, collections, sources, world, edit, sent, notices } = await opened((made) => made.listMappingUuids.mockResolvedValue(uuids));
+    collections['Renamed'] = sources;
+    delete collections['A'];
+    world.moveTo('Renamed');
+    obs.listMappingUuids.mockResolvedValueOnce('failed');
+    obs.finishCollectionChange();
+    edit(30);
+    await settle(499);
+    expect(sent()).toEqual([]);
+    await settle(1);
+    expect(sent()).toEqual([['Map', 30]]);
+    expect(notices()).toEqual([]);
   });
 });

@@ -46,6 +46,8 @@ export type ObsSessionEvent =
   | { type: 'collectionSwitched'; reason: SwitchReason }
   /** Emitted before the state moves on: these names now belong to other sources than before. */
   | { type: 'sourcesRecreated'; names: readonly string[] }
+  /** Emitted before the state moves on: nothing can tell whether the sources are still the ones from before the pause. */
+  | { type: 'sourcesUnconfirmed' }
   /** Emitted after the selection has followed. */
   | { type: 'sourceRenamed'; from: string; to: string }
   /** A pause began, or one under way became stalled. */
@@ -91,7 +93,7 @@ const wireParts = ({ connection, storage, setTimer, clearTimer }: ObsSessionDeps
   const catalog = createCatalog({
     client: () => connection.client,
     retries: () => gate.rejoining(),
-    unfinished: selection.collection.isRenaming,
+    unfinished: selection.isUnfinished,
     onSources: (listing) => {
       gate.listed();
       selection.applyList(listing);

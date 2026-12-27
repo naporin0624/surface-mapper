@@ -46,7 +46,7 @@ export const fakeObs = (initial: Mapping) => {
   const { client: collectionClient, ...collectionEvents } = fakeCollectionEvents(inventory.get);
   const listInputs = vi.fn(async (): Promise<string[]> => []);
   const listMappingSources = vi.fn(async () => ({ ok: true, sources: [{ name: 'Map', width: 1920, height: 1080 }] }) as VendorResult<{ sources: { name: string; width: number; height: number }[] }>);
-  const listMappingUuids = vi.fn(async (): Promise<ReadonlyMap<string, string> | null> => null);
+  const listMappingUuids = vi.fn(async (): Promise<ReadonlyMap<string, string> | null | 'failed'> => null);
   const setMapping = vi.fn(async (_n: string, m: Mapping, requestId?: string) => {
     plugin.mapping = m;
     mappingChanged.get()?.('Map', m, undefined, requestId ?? null);

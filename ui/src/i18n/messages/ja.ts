@@ -163,6 +163,7 @@ export const ja = {
   errorDiscardedUnconfirmed: 'シーンコレクションを確認できなかったため、送信前の変更を破棄しました。',
   errorDiscardedOriginChanged: '接続先が変わったため、送信前の変更を破棄しました。',
   errorDiscardedRecreated: 'Mapping が同じ名前の別のものに入れ替わったため、送信前の変更を破棄しました。',
+  errorDiscardedUnidentified: '同じ Mapping かどうかを確認できなかったため、送信前の変更を破棄しました。',
   errorDiscardedRemoved: 'Mapping が見つからなくなったため、送信前の変更を破棄しました。',
   errorImportChecking: 'シーンコレクションを確認中です。少し待ってからもう一度インポートしてください。',
   errorImportDisconnected: 'OBS に接続していないため、インポートできませんでした。接続してからもう一度インポートしてください。',

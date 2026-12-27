@@ -41,11 +41,16 @@ const createReplacements = ({ store, events }: Pick<SelectionDeps, 'store' | 'ev
     if (selectedSource !== null && names.includes(selectedSource)) outdated = selectedSource;
   };
 
+  const sightingOf = (uuids: Listing['uuids'], switched: boolean) => ({ uuids, switched, interrupted: store.get().paused });
+
   return {
     uuids: identity.uuids,
+    isUnconfirmed: (uuids: Listing['uuids'], switched: boolean): boolean => identity.isUnconfirmed(sightingOf(uuids, switched)),
     /** True when the selected source was replaced since the last list. */
     follow: (uuids: Listing['uuids'], switched: boolean): boolean => {
-      announce(identity.follow({ uuids, switched, interrupted: store.get().paused }));
+      const sighting = sightingOf(uuids, switched);
+      if (identity.isUnconfirmed(sighting)) events.emit({ type: 'sourcesUnconfirmed' });
+      announce(identity.follow(sighting));
       const recreated = outdated !== null && outdated === store.get().selectedSource;
       outdated = null;
       return recreated;
@@ -73,6 +78,12 @@ const createAnnouncements = ({ store, events }: Pick<SelectionDeps, 'store' | 'e
     events.emit({ type: 'sourcesChanged', sources, error: sourcesError });
   },
 });
+
+/** Whether the list may be a collection still loading, or cannot tell yet whether the sources are still the same. */
+const createUnfinished =
+  (collection: ReturnType<typeof createRememberedCollection>, replacements: ReturnType<typeof createReplacements>) =>
+  (listing: Listing): boolean =>
+    collection.isRenaming(listing) || (listing.result.ok && replacements.isUnconfirmed(listing.uuids, collection.isSwitch(listing)));
 
 /** The selected Mapping source: resolved from each list, remembered per scene collection when the user decides it. */
 export const createSelection = ({ storage, store, events }: SelectionDeps) => {
@@ -131,5 +142,5 @@ export const createSelection = ({ storage, store, events }: SelectionDeps) => {
     events.emit({ type: 'sourceRenamed', from, to });
   };
 
-  return { applyList, select, rename, collection };
+  return { applyList, isUnfinished: createUnfinished(collection, replacements), select, rename, collection };
 };

@@ -79,6 +79,18 @@ const importer =
     return false;
   };
 
+/** Ways to close sessions without sending; true when an unsent edit was thrown away. */
+const createAbandons = (switcher: ReturnType<typeof createSwitcher>, isDisposed: () => boolean) => ({
+  /** Closes every session. */
+  abandonAll: (): boolean => !isDisposed() && switcher.abandonAll(),
+  /** abandonAll() for the sources of these names only, which other sources have replaced. */
+  abandonReplaced: (sources: readonly string[]): boolean => !isDisposed() && switcher.abandonReplaced(sources),
+  /** abandonAll() for the sources missing from this complete list. */
+  abandonRemoved: (listed: readonly string[]): boolean => !isDisposed() && switcher.abandonRemoved(listed),
+  /** abandonAll() for the sources that hold an unsent edit only. */
+  abandonUnsent: (): boolean => !isDisposed() && switcher.abandonUnsent(),
+});
+
 /** getState() keeps returning the same object until a field changes. */
 const createSnapshot = (read: () => MappingSyncState, online: boolean) => {
   let snapshot: MappingSyncState = { source: null, editor: null, overlayEnabled: false, online };
@@ -148,12 +160,7 @@ export const createMappingSync = (deps: MappingSyncDeps) => {
     renameSource: live(switcher.renameSource),
     /** Tells later whether the session open now still is, under whatever name. */
     trackOpen: switcher.trackOpen,
-    /** Closes every session without sending; true when an unsent edit was thrown away. */
-    abandonAll: (): boolean => !disposed && switcher.abandonAll(),
-    /** abandonAll() for the sources of these names only, which other sources have replaced. */
-    abandonReplaced: (sources: readonly string[]): boolean => !disposed && switcher.abandonReplaced(sources),
-    /** abandonAll() for the sources missing from this complete list. */
-    abandonRemoved: (listed: readonly string[]): boolean => !disposed && switcher.abandonRemoved(listed),
+    ...createAbandons(switcher, () => disposed),
     dispatch: (action: Action): void => switcher.current()?.dispatch(action),
     /** Marks offline: edits stay pending and nothing is sent until reconnect(). */
     goOffline: live(switcher.goOffline),
