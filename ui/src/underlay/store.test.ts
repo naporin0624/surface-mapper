@@ -1,6 +1,10 @@
-import { IDBFactory, IDBObjectStore } from 'fake-indexeddb';
+import { IDBFactory, IDBKeyRange, IDBObjectStore } from 'fake-indexeddb';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createIdbUnderlayStore, type UnderlayKey } from './store';
+import type { MappingRename } from '../mapping-key';
+import { createMemoryUnderlayStore } from './memory-store';
+import { createIdbUnderlayStore, type UnderlayKey, type UnderlayStore } from './store';
+
+vi.stubGlobal('IDBKeyRange', IDBKeyRange);
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -92,6 +96,31 @@ describe('IndexedDB underlay store scope', () => {
   });
 });
 
+describe.each([
+  ['IndexedDB', () => createIdbUnderlayStore(new IDBFactory())],
+  ['memory', createMemoryUnderlayStore],
+])('%s underlay store renames', (_label, create) => {
+  const textAt = async (store: UnderlayStore, key: UnderlayKey): Promise<string | null> => (await (await store.load(key))?.blob.text()) ?? null;
+
+  it.each<[string, MappingRename, UnderlayKey]>([
+    ['a Mapping', { kind: 'source', url: 'ws://one', collection: 'Main', from: 'Map', to: 'Wall' }, keyOf('Wall')],
+    ['a collection', { kind: 'collection', url: 'ws://one', from: 'Main', to: 'Renamed' }, keyOf('Map', 'Renamed')],
+  ])('%s with its image and settings, over what was left there, and nothing else', async (_name, rename, renamed) => {
+    const store = create();
+    const others = [keyOf('Other', 'Else'), keyOf('Map', 'Else'), keyOf('Map', 'Main', 'ws://two'), keyOf('Map', null), keyOf('Main', null)];
+    for (const key of others) await store.saveImage(key, image(JSON.stringify(key)));
+    await store.saveImage(keyOf('Map'), image('own', false, 0.3));
+    await store.saveImage(renamed, image('leftover'));
+    await store.rename(rename);
+    expect(await store.load(renamed)).toMatchObject({ visible: false, opacity: 0.3 });
+    expect(await textAt(store, renamed)).toBe('own');
+    expect(await store.load(keyOf('Map'))).toBeNull();
+    for (const key of others) expect(await textAt(store, key)).toBe(JSON.stringify(key));
+    await store.rename(rename);
+    expect(await store.load(renamed)).toBeNull();
+  });
+});
+
 /** What versions before the scoped keys wrote: the Mapping name alone as the key. */
 const seedLegacy = async (factory: IDBFactory): Promise<void> => {
   const request = factory.open('surface-mapper', 2);
@@ -139,6 +168,31 @@ describe('IndexedDB underlay store with an image saved under the name alone', ()
     await store.remove(keyOf('Map'));
     await store.saveSettings(keyOf('Map'), { visible: false, opacity: 0.1 });
     expect(await store.load(keyOf('Map'))).toBeNull();
+  });
+
+  it('goes along with a renamed Mapping, and is not shown under its old name any more in that collection only', async () => {
+    const { store, reopen } = await setup();
+    await store.rename({ kind: 'source', url: 'ws://one', collection: 'Main', from: 'Map', to: 'Wall' });
+    const renamed = await reopen().load(keyOf('Wall'));
+    expect(renamed).toMatchObject({ visible: true, opacity: 0.4 });
+    expect(await renamed?.blob.text()).toBe('legacy');
+    expect(await store.load(keyOf('Map'))).toBeNull();
+    expect(await store.load(keyOf('Map', 'Other'))).not.toBeNull();
+  });
+
+  it('is not shown for a Mapping without an image that takes its name', async () => {
+    const { store } = await setup();
+    await store.rename({ kind: 'source', url: 'ws://one', collection: 'Main', from: 'Wall', to: 'Map' });
+    expect(await store.load(keyOf('Map'))).toBeNull();
+    expect(await store.load(keyOf('Map', 'Other'))).not.toBeNull();
+  });
+
+  it('stays removed in a renamed collection', async () => {
+    const { store } = await setup();
+    await store.remove(keyOf('Map'));
+    await store.rename({ kind: 'collection', url: 'ws://one', from: 'Main', to: 'Renamed' });
+    expect(await store.load(keyOf('Map', 'Renamed'))).toBeNull();
+    expect(await store.load(keyOf('Map'))).not.toBeNull();
   });
 
   it('gives way to an image chosen later, also after a removal', async () => {

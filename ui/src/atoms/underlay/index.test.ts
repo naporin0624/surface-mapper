@@ -4,7 +4,18 @@ import { canShowImage } from '../../underlay/can-show-image';
 import { createMemoryUnderlayStore } from '../../underlay/memory-store';
 import type { UnderlayKey, UnderlayStore } from '../../underlay/store';
 import { shownNotices } from '../../test/notices';
-import { chooseUnderlayAtom, commitUnderlayOpacityAtom, loadUnderlayAtom, removeUnderlayAtom, setUnderlayOpacityAtom, toggleUnderlayAtom, underlayAtom, underlayDepsAtom, type UnderlayDeps } from '.';
+import {
+  chooseUnderlayAtom,
+  commitUnderlayOpacityAtom,
+  loadUnderlayAtom,
+  removeUnderlayAtom,
+  renameUnderlayAtom,
+  setUnderlayOpacityAtom,
+  toggleUnderlayAtom,
+  underlayAtom,
+  underlayDepsAtom,
+  type UnderlayDeps,
+} from '.';
 
 const keyOf = (source: string, collection: string | null = 'Main'): UnderlayKey => ({ url: 'ws://one', collection, source });
 
@@ -32,6 +43,9 @@ const failing = (): UnderlayStore => ({
   }),
   remove: vi.fn(async () => {
     throw new Error('delete');
+  }),
+  rename: vi.fn(async () => {
+    throw new Error('rename');
   }),
 });
 
@@ -200,6 +214,14 @@ describe('underlay atoms when things fail', () => {
     await jotai.set(loadUnderlayAtom, keyOf('Other'));
     expect(jotai.get(underlayAtom)).toEqual({ kind: 'none', key: keyOf('Other') });
     expect(shownNotices(jotai)[0]).toMatch(/下地画像を読み込めませんでした/);
+  });
+
+  it('keeps showing the image under the new name and toasts when it cannot be moved in the store', async () => {
+    const { jotai } = build({ ...createMemoryUnderlayStore(), rename: failing().rename });
+    await jotai.set(chooseUnderlayAtom, keyOf('Map'), png());
+    await jotai.set(renameUnderlayAtom, { kind: 'source', url: 'ws://one', collection: 'Main', from: 'Map', to: 'Wall' });
+    expect(jotai.get(underlayAtom)).toMatchObject({ kind: 'image', key: keyOf('Wall') });
+    expect(shownNotices(jotai)[0]).toMatch(/下地画像を引き継げませんでした/);
   });
 
   it('toasts when saving settings fails but keeps the new settings in-session', async () => {

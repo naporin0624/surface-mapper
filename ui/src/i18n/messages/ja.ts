@@ -155,6 +155,7 @@ export const ja = {
   underlayLoadFailed: '下地画像を読み込めませんでした。',
   underlaySaveFailed: '下地画像を保存できませんでした。このセッションでは表示されます。',
   underlayRemoveFailed: '下地画像の保存データを削除できませんでした。',
+  underlayRenameFailed: '名前の変更に合わせて、保存した下地画像を引き継げませんでした。',
   underlaySettingsFailed: '下地画像の設定を保存できませんでした。',
 
   errorEmptyResponse: '応答が空でした',
