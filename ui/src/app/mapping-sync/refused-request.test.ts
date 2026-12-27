@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { lifecycleAtom } from '../../atoms/lifecycle';
-import { importAtom } from '../../atoms/mapping';
+import { importAtom, importTargetAtom } from '../../atoms/mapping';
+import type { Mapping } from '../../model/mapping';
 import type { VendorFailure } from '../../obs/client';
-import { fakeObs, mapping } from '../../test/fake-obs';
+import { fakeObs, mapping, withCollections } from '../../test/fake-obs';
 import { recordNotices } from '../../test/notices';
 import { buildStore, settle } from '../../test/store-harness';
 
@@ -32,9 +33,12 @@ const opened = async () => {
       sync.dispatch({ type: 'setGrid', size });
       await settle(100);
     },
+    startImport: (size: number): Promise<boolean> => store.set(importAtom, store.get(importTargetAtom)('Map'), mapping(size)),
     sent: (): number[] => obs.setMapping.mock.calls.map(([, m]) => m.grid.size),
   };
 };
+
+type Made = Awaited<ReturnType<typeof opened>>;
 
 describe('a SetMapping that OBS refuses while the connection stays open', () => {
   beforeEach(() => {
@@ -111,22 +115,37 @@ describe('a SetMapping that OBS refuses while the connection stays open', () => 
   });
 
   it('is sent again for an import too', async () => {
-    const { obs, store, sync } = await opened();
+    const { obs, startImport, sync } = await opened();
     obs.setMapping.mockResolvedValueOnce(notReady);
-    const imported = store.set(importAtom, { source: 'Map', generation: 0 }, mapping(70));
+    const imported = startImport(70);
     await settle(500);
     expect(await imported).toBe(true);
     expect(sync.getState().editor?.mapping.grid.size).toBe(70);
   });
 
   it('is not sent again for an import once a reconnect checks what became of it', async () => {
-    const { obs, store, sent } = await opened();
+    const { obs, startImport, sent } = await opened();
     obs.setMapping.mockResolvedValueOnce(notReady).mockResolvedValueOnce(notReady);
-    void store.set(importAtom, { source: 'Map', generation: 0 }, mapping(70));
+    void startImport(70);
     await settle(600);
     obs.getMapping.mockImplementation(never);
     obs.dropSocket();
     await settle(RETRY_MS);
     expect(sent()).toEqual([70, 70]);
+  });
+
+  it.each<[string, (made: Made) => unknown]>([
+    ['an edit', ({ edit }) => edit(20)],
+    ['an import', ({ startImport }) => void startImport(20)],
+  ])('is sent under the new name, not to the Mapping that took the old one, for %s', async (_name, write) => {
+    const made = await opened();
+    const sources: Record<string, Mapping> = { Map: mapping(10), Other: mapping(50) };
+    const world = withCollections(made.obs, { A: sources }, 'A');
+    made.obs.setMapping.mockResolvedValueOnce(notReady);
+    await write(made);
+    world.rename('Map', 'Wall');
+    world.rename('Other', 'Map');
+    await settle(500);
+    expect(sources).toEqual({ Wall: mapping(20), Map: mapping(50) });
   });
 });

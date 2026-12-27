@@ -32,32 +32,35 @@ const createRenameWait = ({ setTimer, clearTimer }: Pick<SourceNameDeps, 'setTim
   return { wait, end: (): void => waiting.forEach((finish) => finish()) };
 };
 
-type Send<T> = () => Promise<VendorResult<T>>;
-
-/** Sends again after a while, as long as it is still `wanted`, when OBS was not ready for the request. */
-const createReadySender = ({ setTimer }: Pick<SourceNameDeps, 'setTimer'>) => {
-  const attempt = async <T>(send: Send<T>, wanted: () => boolean, [wait, ...later]: readonly number[]): Promise<VendorResult<T>> => {
-    const r = await send();
-    if (r.ok || r.notReady !== true || wait === undefined || !wanted()) return r;
-    await new Promise<void>((resolve) => void setTimer(resolve, wait));
-    return wanted() ? attempt(send, wanted, later) : r;
-  };
-  return <T>(send: Send<T>, wanted: () => boolean): Promise<VendorResult<T>> => attempt(send, wanted, NOT_READY_WAITS_MS);
-};
-
 /** The name OBS knows one source by, which every request of its session is addressed to. */
 export const createSourceName = ({ initial, ...timers }: SourceNameDeps) => {
   const renames = createRenameWait(timers);
-  const sendWhenReady = createReadySender(timers);
   let current = initial;
 
-  /** Sends the request, waiting until OBS is ready, and once more to the new name after a rename, while still `wanted`. */
-  const ask = async <T>(request: (name: string) => Promise<VendorResult<T>>, wanted: () => boolean): Promise<VendorResult<T>> => {
+  /** Waits before the next try; the waits left after it, or null when they are used up. */
+  const waitUntilReady = async ([wait, ...later]: readonly number[]): Promise<readonly number[] | null> => {
+    if (wait === undefined) return null;
+    await new Promise<void>((resolve) => void timers.setTimer(resolve, wait));
+    return later;
+  };
+
+  /** True when the source goes by another name than the one refused, perhaps only after its rename event arrives. */
+  const followRename = async (refused: string): Promise<boolean> => {
+    if (current === refused) await renames.wait();
+    return current !== refused;
+  };
+
+  /** Sends the request, again after a while when OBS was not ready and to the new name after a rename, while still `wanted`. */
+  const ask = async <T>(request: (name: string) => Promise<VendorResult<T>>, wanted: () => boolean, waits = NOT_READY_WAITS_MS): Promise<VendorResult<T>> => {
     const name = current;
-    const r = await sendWhenReady(() => request(name), wanted);
-    if (r.ok || !isNotFound(r.error, name) || !wanted()) return r;
-    if (current === name) await renames.wait();
-    return current === name || !wanted() ? r : ask(request, wanted);
+    const r = await request(name);
+    if (r.ok || !wanted()) return r;
+    if (r.notReady === true) {
+      const later = await waitUntilReady(waits);
+      return later === null || !wanted() ? r : ask(request, wanted, later);
+    }
+    if (!isNotFound(r.error, name)) return r;
+    return (await followRename(name)) && wanted() ? ask(request, wanted, waits) : r;
   };
 
   return {
