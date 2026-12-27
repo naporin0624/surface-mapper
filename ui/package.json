@@ -16,7 +16,7 @@
     "format": "oxfmt --write ."
   },
   "dependencies": {
-    "@naporin0624/ui": "^0.3.0",
+    "@naporin0624/ui": "^0.3.1",
     "jotai": "^3.0.1",
     "obs-websocket-js": "^5.0.8",
     "react": "^19.3.1",
