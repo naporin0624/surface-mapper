@@ -2,6 +2,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { ja } from '../../i18n/messages/ja';
 import { mapping } from '../../test/fake-obs';
 import { ImportExport } from '.';
 
@@ -44,5 +45,38 @@ describe('ImportExport confirmation', () => {
     await user.keyboard('{Enter}');
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(onApply).not.toHaveBeenCalled();
+  });
+});
+
+describe('ImportExport unreadable file', () => {
+  const unreadable = {
+    text: async () => {
+      throw new DOMException('gone', 'NotFoundError');
+    },
+  };
+  const pick = (file: { text: () => Promise<string> }) =>
+    act(async () => {
+      fireEvent.change(screen.getByLabelText(ja.importFileLabel), { target: { files: [file] } });
+    });
+  const setup = () => {
+    const spies = { onConfirmTarget: vi.fn(() => true), onApply: vi.fn(async () => true), onError: vi.fn() };
+    render(<ImportExport mapping={mapping(10)} target={{ source: 'Map', generation: 0 }} {...spies} />);
+    return spies;
+  };
+
+  it('reports only that the file could not be read', async () => {
+    const { onConfirmTarget, onApply, onError } = setup();
+    await pick(unreadable);
+    expect(onError.mock.calls).toEqual([[ja.importReadFailed]]);
+    expect(onConfirmTarget).not.toHaveBeenCalled();
+    expect(onApply).not.toHaveBeenCalled();
+  });
+
+  it('imports a file picked after the failure', async () => {
+    const { onApply, onError } = setup();
+    await pick(unreadable);
+    await pick({ text: async () => JSON.stringify(mapping(10)) });
+    expect(onError).toHaveBeenCalledTimes(1);
+    expect(onApply).toHaveBeenCalledTimes(1);
   });
 });

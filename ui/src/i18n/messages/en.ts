@@ -79,6 +79,7 @@ export const en: Messages = {
   importCancel: 'Cancel',
   importOverwrite: 'Overwrite',
   importScale: 'Scale',
+  importReadFailed: 'Could not import because the file could not be read.',
 
   layersHeading: 'Layers',
   layersEmpty: 'No surfaces yet. Pick a source and add one.',
