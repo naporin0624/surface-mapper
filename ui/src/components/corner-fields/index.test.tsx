@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Provider } from 'jotai';
 import { useReducer } from 'react';
@@ -22,6 +22,7 @@ beforeEach(() => {
       disconnect = vi.fn();
     },
   );
+  Object.assign(SVGSVGElement.prototype, { setPointerCapture: vi.fn(), hasPointerCapture: () => false });
 });
 
 afterEach(cleanup);
@@ -85,19 +86,19 @@ describe('CornerFields', () => {
     expect(isChecked('右下')).toBe(true);
   });
 
-  it('chooses nothing on arrow keys alone', async () => {
-    const user = mount({ shapeEdit: { surfaceId: 'a', vertex: 1 } });
+  it('selects the next corner with an arrow key and keeps the focus in the group', async () => {
+    const user = mount();
     radio('なし').focus();
     await user.keyboard('{ArrowRight}');
-    expect(document.activeElement).toBe(radio('左上'));
-    expect(isChecked('なし')).toBe(true);
-    expect(screen.getByRole('button', { name: '編集を終える' })).toBeTruthy();
+    expect([isChecked('左上'), document.activeElement === radio('左上')]).toEqual([true, true]);
+    await user.keyboard('{ArrowDown}');
+    expect([isChecked('右上'), document.activeElement === radio('右上')]).toEqual([true, true]);
   });
 
   it('is chosen and changed with the keyboard only', async () => {
     const user = mount();
     radio('なし').focus();
-    await user.keyboard('{ArrowRight}{ArrowRight} ');
+    await user.keyboard('{ArrowRight}{ArrowRight}');
     await user.tab();
     expect(document.activeElement).toBe(field('右上の角', 'X'));
     await user.keyboard('{Control>}a{/Control}200{Enter}');
@@ -127,5 +128,49 @@ describe('CornerFields beside the stage', () => {
     screen.getByRole('application').focus();
     await user.keyboard('{ArrowRight}{Shift>}{ArrowDown}{/Shift}');
     expect([field('右下の角', 'X').value, field('右下の角', 'Y').value]).toEqual(['111', '80']);
+  });
+
+  it('ends the shape edit when an arrow key reaches a corner', async () => {
+    const user = mount({ shapeEdit: { surfaceId: 'a', vertex: 1 } });
+    radio('なし').focus();
+    await user.keyboard('{ArrowRight}');
+    expect(screen.getByRole('button', { name: '形を編集' })).toBeTruthy();
+    expect(document.activeElement).toBe(radio('左上'));
+  });
+});
+
+describe('CornerFields Tab stop', () => {
+  const tabIn = async (user: ReturnType<typeof userEvent.setup>) => {
+    screen.getByRole('button', { name: /ソース/ }).focus();
+    await user.tab();
+  };
+  const press = (index: number) => {
+    const handle = document.querySelector(`rect[data-corner="${String(index)}"]`);
+    if (handle === null) throw new Error('no handle');
+    fireEvent.pointerDown(handle, { button: 0, isPrimary: true });
+    fireEvent.pointerUp(handle, { button: 0, isPrimary: true });
+  };
+
+  it('is the corner already chosen', async () => {
+    const user = mount({ selection: { surfaceIds: ['a'], groupIds: [], corner: { surfaceId: 'a', index: 2 } } });
+    await tabIn(user);
+    expect(document.activeElement).toBe(radio('右下'));
+  });
+
+  it('follows a corner chosen on the stage after the group had the focus', async () => {
+    const user = mount();
+    await user.click(radio('右上'));
+    press(3);
+    expect(isChecked('左下')).toBe(true);
+    await tabIn(user);
+    expect(document.activeElement).toBe(radio('左下'));
+  });
+
+  it('is なし again once the corner is cleared from outside', async () => {
+    const user = mount();
+    await user.click(radio('右上'));
+    await user.click(screen.getByRole('button', { name: '形を編集' }));
+    await tabIn(user);
+    expect(document.activeElement).toBe(radio('なし'));
   });
 });

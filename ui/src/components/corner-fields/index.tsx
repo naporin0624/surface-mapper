@@ -45,8 +45,7 @@ export const CornerFields = ({ surface, selection, shapeEdit, dispatch }: Props)
     <div className={cornerCls}>
       <FieldRow label={t.cornerLabel} labelPlacement="side" labelElement="span">
         <div className={`${fitCls} ${wrapCls}`}>
-          {/* no selectOnFocusMove: arrowing past a corner would end a shape edit */}
-          <ButtonGroup aria-label={t.cornerLabel} options={optionsOf(t)} value={index} onChange={choose} />
+          <ButtonGroup aria-label={t.cornerLabel} selectOnFocusMove options={optionsOf(t)} value={index} onChange={choose} />
         </div>
       </FieldRow>
       {index === null ? null : <CornerPosition key={index} surface={surface} index={index} dispatch={dispatch} />}
