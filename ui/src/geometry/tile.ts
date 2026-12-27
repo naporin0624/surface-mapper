@@ -14,8 +14,8 @@ const MAX_GRID_CELLS = 1000;
 /** Far above the preview's limit, because a group line has one cell per child however many there are. */
 const MAX_COMPUTED_CELLS = 100_000;
 
-/** The most columns that fit beside `other` rows, or the reverse; one line always has room for every surface. */
-export const maxTracks = (count: number, other: number): number => Math.max(1, Math.floor(Math.max(MAX_GRID_CELLS, count) / other));
+/** The most columns that fit beside `other` rows, or the reverse; there is always room for every surface. */
+export const maxTracks = (count: number, other: number): number => Math.max(1, Math.floor(MAX_GRID_CELLS / other), Math.ceil(count / other));
 
 const round3 = (v: number): number => Math.round(v * 1000) / 1000;
 

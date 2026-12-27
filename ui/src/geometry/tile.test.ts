@@ -50,6 +50,10 @@ describe('maxTracks', () => {
   it('lets a larger selection still fit in one line', () => {
     expect(maxTracks(1500, 1)).toBe(1500);
   });
+  it('leaves room for every surface when the rows do not divide the count evenly', () => {
+    expect(maxTracks(1000, 7)).toBe(143);
+    expect(maxTracks(1200, 7)).toBe(172);
+  });
 });
 
 describe('tileOrder', () => {
