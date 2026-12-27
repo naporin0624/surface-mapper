@@ -139,6 +139,7 @@ export const ja = {
   errorUnknown: '不明なエラー',
   errorEditsDiscarded: 'シーンコレクションが切り替わったため、送信前の変更を破棄しました。',
   errorImportPaused: 'シーンコレクションを確認中です。少し待ってからもう一度インポートしてください。',
+  errorImportTargetChanged: 'Mapping またはシーンコレクションが切り替わったため、インポートを中止しました。',
 
   groupMixedParents: '同じ階層のものを選んでください',
   groupTooDeep: (max: number) => `これ以上深い階層にはできません（${String(max)} 階層まで）`,

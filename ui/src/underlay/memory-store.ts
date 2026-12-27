@@ -1,15 +1,17 @@
-import type { StoredUnderlay, UnderlayStore } from './store';
+import { recordKey, type StoredUnderlay, type UnderlayKey, type UnderlayStore } from './store';
+
+const idOf = (key: UnderlayKey): string => JSON.stringify(recordKey(key));
 
 /** In-memory stand-in for tests and the dev mock page. */
 export const createMemoryUnderlayStore = (): UnderlayStore => {
   const records = new Map<string, StoredUnderlay>();
   return {
-    load: async (source) => records.get(source) ?? null,
-    saveImage: async (source, value) => void records.set(source, value),
-    saveSettings: async (source, { visible, opacity }) => {
-      const current = records.get(source);
-      if (current !== undefined) records.set(source, { ...current, visible, opacity });
+    load: async (key) => records.get(idOf(key)) ?? null,
+    saveImage: async (key, value) => void records.set(idOf(key), value),
+    saveSettings: async (key, { visible, opacity }) => {
+      const current = records.get(idOf(key));
+      if (current !== undefined) records.set(idOf(key), { ...current, visible, opacity });
     },
-    remove: async (source) => void records.delete(source),
+    remove: async (key) => void records.delete(idOf(key)),
   };
 };

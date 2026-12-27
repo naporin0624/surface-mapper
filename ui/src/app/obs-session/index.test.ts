@@ -558,6 +558,17 @@ describe('createObsSession', () => {
       expect(remembered(made.storage)).toEqual({ A: 'Other' });
     });
 
+    it('names the origin of the lists, not the OBS that is about to answer', async () => {
+      const made = setup();
+      expect(made.session.getState().origin).toBeNull();
+      await made.session.reloadSources();
+      made.session.connect({ url: 'ws://other:4455', password: '' });
+      expect(made.session.getState().origin).toEqual({ url: DEFAULT_URL, collection: 'A' });
+      made.f.getSceneCollection.mockResolvedValue(null);
+      await made.session.reloadSources();
+      expect(made.session.getState().origin).toEqual({ url: 'ws://other:4455', collection: null });
+    });
+
     it('follows a rename of the selected source and remembers the new name', async () => {
       const made = await chosen();
       made.session.renameSource('Map', 'Wall');

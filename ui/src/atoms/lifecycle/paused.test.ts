@@ -70,7 +70,7 @@ describe('while paused', () => {
       const made = await opened();
       made.obs.startCollectionChange();
       made.world.moveTo('B');
-      expect(await made.store.set(importAtom, mapping(70))).toBe(false);
+      expect(await made.store.set(importAtom, { source: 'Map', generation: 0 }, mapping(70))).toBe(false);
       expect(made.obs.setMapping).not.toHaveBeenCalled();
       expect(made.toasts()).toEqual([made.t().errorImportPaused]);
     });
@@ -78,7 +78,7 @@ describe('while paused', () => {
     it('is refused right after a reconnect', async () => {
       const made = await opened();
       const list = await reconnectWithoutList(made, ['Map']);
-      expect(await made.store.set(importAtom, mapping(70))).toBe(false);
+      expect(await made.store.set(importAtom, { source: 'Map', generation: 0 }, mapping(70))).toBe(false);
       expect(made.obs.setMapping).not.toHaveBeenCalled();
       expect(made.toasts()).toEqual([made.t().errorImportPaused]);
       await list.release();
@@ -88,7 +88,7 @@ describe('while paused', () => {
       const made = await opened();
       const reply = Promise.withResolvers<{ ok: true }>();
       made.obs.setMapping.mockReturnValueOnce(reply.promise);
-      const importing = made.store.set(importAtom, mapping(70));
+      const importing = made.store.set(importAtom, { source: 'Map', generation: 0 }, mapping(70));
       made.obs.startCollectionChange();
       made.obs.getMapping.mockClear();
       reply.resolve({ ok: true });
