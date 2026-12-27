@@ -144,6 +144,7 @@ export const en: Messages = {
   errorUnknown: 'Unknown error',
   errorEditsDiscarded: 'The scene collection changed, so unsent changes were discarded.',
   errorImportPaused: 'Still checking the scene collection. Wait a moment, then import again.',
+  errorImportTargetChanged: 'The Mapping or the scene collection changed, so the import was cancelled.',
 
   groupMixedParents: 'Select items from the same level',
   groupTooDeep: (max) => `Groups cannot be nested any deeper (up to ${String(max)} levels)`,

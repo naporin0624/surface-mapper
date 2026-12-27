@@ -7,6 +7,7 @@ import { collapsedGroupsAtom, toggleCollapsedAtom } from '../layers';
 import { lifecycleAtom } from '../lifecycle';
 import { selectedSourceAtom, selectSourceAtom } from '../session';
 import { localeAtom } from '../../i18n/locale';
+import { messagesAtom } from '../../i18n/messages-atom';
 import { recordNotices, shownNotices } from '../../test/notices';
 import { buildStore, settle } from '../../test/store-harness';
 import { activateMappingAtom, dispatchAtom, groupSelectionAtom, hasLiveEditorAtom, importAtom, mappingViewAtom, overlayEnabledAtom, retryLoadAtom } from '.';
@@ -208,7 +209,7 @@ describe('importAtom', () => {
     const obs = fakeObs(mapping(10));
     const { store } = await opened(obs);
     const loads = obs.getMapping.mock.calls.length;
-    await expect(store.set(importAtom, mapping(40))).resolves.toBe(true);
+    await expect(store.set(importAtom, { source: 'Map', generation: 0 }, mapping(40))).resolves.toBe(true);
     expect(obs.getMapping.mock.calls.length).toBe(loads + 1);
   });
 
@@ -217,8 +218,19 @@ describe('importAtom', () => {
     const { store } = await opened(obs);
     const loads = obs.getMapping.mock.calls.length;
     obs.setMapping.mockResolvedValueOnce({ ok: false, error: 'nope' });
-    await expect(store.set(importAtom, mapping(40))).resolves.toBe(false);
+    await expect(store.set(importAtom, { source: 'Map', generation: 0 }, mapping(40))).resolves.toBe(false);
     expect(obs.getMapping.mock.calls.length).toBe(loads);
+  });
+
+  it.each([
+    ['another Mapping', { source: 'Other', generation: 0 }],
+    ['the same name in another scene collection', { source: 'Map', generation: 1 }],
+  ])('sends nothing and tells so when the target is %s', async (_name, target) => {
+    const obs = fakeObs(mapping(10));
+    const { store } = await opened(obs);
+    await expect(store.set(importAtom, target, mapping(40))).resolves.toBe(false);
+    expect(obs.setMapping).not.toHaveBeenCalled();
+    expect(shownNotices(store)).toEqual([store.get(messagesAtom).errorImportTargetChanged]);
   });
 });
 
