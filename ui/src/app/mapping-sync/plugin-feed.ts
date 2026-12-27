@@ -8,6 +8,7 @@ export type PluginFeedDeps = {
   client: ObsClient;
   onMapping: (source: string, mapping: Mapping, overlayEnabled: boolean | undefined, requestId: string | null) => void;
   onOverlay: (source: string, enabled: boolean) => void;
+  onRenamed: (from: string, to: string) => void;
 };
 
 type Stamped<T> = { seq: number; value: T };
@@ -36,9 +37,11 @@ export const createPluginFeed = (d: PluginFeedDeps) => {
       record(source, { overlay: enabled });
       d.onOverlay(source, enabled);
     });
+    const offRenamed = d.client.onInputRenamed(d.onRenamed);
     return () => {
       offMapping();
       offOverlay();
+      offRenamed();
     };
   };
 
