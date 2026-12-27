@@ -51,14 +51,27 @@ const PasswordField = ({ value, onChange, isDisabled, isOpen }: PasswordProps) =
   );
 };
 
+/** Both texts of an open connection take the width of the longer one, so the row does not move between them. */
+const ConnectStatus = ({ state, checking }: { state: ConnState; checking: boolean }) => {
+  const t = useT();
+  const open = state.kind === 'open';
+  return (
+    <span role="status" className={statusCls} data-kind={open && checking ? 'checking' : state.kind} data-reserve={open ? t.connectChecking : undefined}>
+      {open && checking ? t.connectChecking : label(t, state)}
+    </span>
+  );
+};
+
 type Props = {
   initial: ConnSettings;
   state: ConnState;
+  /** The scene collection is being checked: edits are not sent yet. */
+  checking?: boolean;
   onConnect: (s: ConnSettings) => void;
   onDisconnect: () => void;
 };
 
-export const ConnectPanel = ({ initial, state, onConnect, onDisconnect }: Props) => {
+export const ConnectPanel = ({ initial, state, checking = false, onConnect, onDisconnect }: Props) => {
   const t = useT();
   const [url, setUrl] = useState(initial.url);
   const [password, setPassword] = useState(initial.password);
@@ -87,9 +100,7 @@ export const ConnectPanel = ({ initial, state, onConnect, onDisconnect }: Props)
       <IconButton type="submit" aria-label={submitLabel} tooltip={submitLabel} variant={active ? 'outline' : 'solid'}>
         {active ? <UnplugIcon /> : <PlugIcon />}
       </IconButton>
-      <span role="status" className={statusCls} data-kind={state.kind}>
-        {label(t, state)}
-      </span>
+      <ConnectStatus state={state} checking={checking} />
     </form>
   );
 };

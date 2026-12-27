@@ -248,6 +248,33 @@ describe('while paused', () => {
     });
   });
 
+  describe('a reload after the pause has stalled', () => {
+    it('discards the edit held through an unfinished change, even in the same collection', async () => {
+      const made = await opened();
+      made.obs.startCollectionChange();
+      edit(made, 20);
+      await settle(5000);
+      await made.store.set(reloadSourcesAtom);
+      await settle();
+      expect(written(made)).toEqual([]);
+      expect(made.toasts()).toEqual([made.t().errorDiscardedSwitched]);
+    });
+
+    it('sends the edit held through a reconnect in the same collection', async () => {
+      const made = await opened();
+      made.obs.listMappingSources.mockReturnValueOnce(new Promise(() => undefined));
+      made.obs.dropSocket();
+      await settle(500);
+      edit(made, 20);
+      await settle(5000);
+      expect(made.instances.session.getState().stalled).toBe(true);
+      await made.store.set(reloadSourcesAtom);
+      await settle();
+      expect(written(made)).toEqual([20]);
+      expect(made.toasts()).toEqual([]);
+    });
+  });
+
   describe('leftovers', () => {
     it('leaves a change that has just started alone when the reload button is pressed', async () => {
       const made = await opened();

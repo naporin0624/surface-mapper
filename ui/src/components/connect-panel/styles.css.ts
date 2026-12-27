@@ -6,4 +6,6 @@ export const statusCls = css({
   color: 'text.muted',
   '&[data-kind=open]': { color: 'accent.base' },
   '&[data-kind=auth_failed]': { color: 'danger.base' },
+  '&[data-reserve]': { display: 'inline-flex', flexDirection: 'column' },
+  '&[data-reserve]::after': { content: 'attr(data-reserve)', height: '[0]', overflow: 'hidden', visibility: 'hidden' },
 });

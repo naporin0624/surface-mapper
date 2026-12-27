@@ -44,6 +44,7 @@ const Debug = () => {
         <Button onPress={log.armGet}>Fail next GetMapping</Button>
         <Button onPress={log.drop}>Drop connection</Button>
         <Button onPress={log.armSet}>Refuse next SetMapping</Button>
+        <Button onPress={log.startCollectionChange}>Start a collection change that never ends</Button>
       </div>
       <section aria-labelledby="mock-log-title" className={logPanelCls}>
         <h3 id="mock-log-title" className={debugTitleCls}>

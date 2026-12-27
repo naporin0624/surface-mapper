@@ -111,3 +111,32 @@ describe('ConnectPanel icon controls', () => {
     expect(screen.getByRole('tooltip').textContent).toBe('切断');
   });
 });
+
+describe('ConnectPanel while checking the scene collection', () => {
+  afterEach(cleanup);
+
+  const withState = (state: ConnState, checking: boolean) => <ConnectPanel initial={{ url: 'ws://a:4455', password: 'pw' }} state={state} checking={checking} onConnect={noop} onDisconnect={noop} />;
+
+  it('says it is checking instead of connected, in the muted colour and in the same element', () => {
+    const { rerender } = render(withState({ kind: 'open' }, false));
+    const status = screen.getByRole('status');
+    expect(status.textContent).toBe('接続済み');
+    rerender(withState({ kind: 'open' }, true));
+    expect(screen.getByRole('status')).toBe(status);
+    expect(status.textContent).toBe('シーンコレクションを確認中…');
+    expect(status.getAttribute('data-kind')).toBe('checking');
+  });
+
+  it('reserves the width of the longer text so that the row does not move', () => {
+    render(withState({ kind: 'open' }, false));
+    expect(screen.getByRole('status').getAttribute('data-reserve')).toBe('シーンコレクションを確認中…');
+  });
+
+  it('keeps the connection state while not connected', () => {
+    render(withState({ kind: 'idle' }, true));
+    const status = screen.getByRole('status');
+    expect(status.textContent).not.toContain('シーンコレクション');
+    expect(status.getAttribute('data-kind')).toBe('idle');
+    expect(status.hasAttribute('data-reserve')).toBe(false);
+  });
+});

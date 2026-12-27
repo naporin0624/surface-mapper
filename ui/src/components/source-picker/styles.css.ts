@@ -11,3 +11,7 @@ export const fieldCls = css({
   '&[data-empty] button svg': { opacity: 0.5 },
 });
 export const errorCls = css({ color: 'danger.base' });
+// A wrapper to move the focus to the reload button from; it takes no box of its own.
+export const reloadCls = css({ display: 'contents' });
+export const stallCls = css({ display: 'flex', alignItems: 'center', gap: '2', flexWrap: 'wrap' });
+export const stallTextCls = css({ margin: '0', minWidth: '[0]', color: 'text.muted' });

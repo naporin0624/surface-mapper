@@ -53,6 +53,7 @@ export const createMockLog = (failFirstGet: boolean) => {
   let failGet = failFirstGet;
   let failSet = false;
   let dropHandler: () => void = () => undefined;
+  let changeHandler: () => void = () => undefined;
   const listeners = new Set<() => void>();
   return {
     note: (line: string): void => {
@@ -69,6 +70,10 @@ export const createMockLog = (failFirstGet: boolean) => {
       dropHandler = fn;
     },
     drop: (): void => dropHandler(),
+    setCollectionChanging: (fn: () => void): void => {
+      changeHandler = fn;
+    },
+    startCollectionChange: (): void => changeHandler(),
     armGet: (): void => {
       failGet = true;
     },
@@ -159,7 +164,10 @@ export const createFakeConnection = (log: MockLog, getDelayMs = 800): ObsConnect
     },
     onInventoryChanged: () => () => undefined,
     getSceneCollection: async () => 'Mock',
-    onCollectionChanging: () => () => undefined,
+    onCollectionChanging: (cb) => {
+      log.setCollectionChanging(cb);
+      return () => log.setCollectionChanging(() => undefined);
+    },
     onCollectionChanged: () => () => undefined,
     onInputRenamed: () => () => undefined,
   };
