@@ -1,10 +1,9 @@
 import type { Emitter } from '../emitter';
 import type { Store } from '../store';
-import type { SourcesResult } from './catalog';
-import { createCollectionTracker } from './collection-tracker';
+import type { Listing, SourcesResult } from './catalog';
 import type { ObsSessionDeps, ObsSessionEvent, ObsSessionState } from '.';
+import { createRememberedCollection } from './remembered-collection';
 import { resolveSelection } from './resolve-selection';
-import { createSourceMemory } from './source-memory';
 
 export type SelectionDeps = {
   storage: ObsSessionDeps['storage'];
@@ -31,8 +30,7 @@ const resumePatch = ({ paused, resumes, generation }: ObsSessionState, switched:
 
 /** The selected Mapping source: resolved from each list, remembered per scene collection when the user decides it. */
 export const createSelection = ({ storage, store, events }: SelectionDeps) => {
-  const memory = createSourceMemory(storage);
-  const collection = createCollectionTracker();
+  const collection = createRememberedCollection({ storage, store });
   /** Chosen while paused: its collection is only known once the next list arrives. */
   let pick: string | null = null;
 
@@ -46,20 +44,21 @@ export const createSelection = ({ storage, store, events }: SelectionDeps) => {
   const decide = (name: string): void => {
     const held = store.get().paused;
     pick = held ? name : null;
-    if (!held) memory.remember(collection.current(), name);
+    if (!held) collection.remember(name);
   };
 
   const settlePick = (result: SourcesResult, selected: string | null): void => {
     if (!result.ok || pick === null) return;
-    if (selected === pick) memory.remember(collection.current(), pick);
+    if (selected === pick) collection.remember(pick);
     pick = null;
   };
 
-  const applyList = (name: string | null, result: SourcesResult): void => {
+  const applyList = (listing: Listing): void => {
+    const { result } = listing;
     const state = store.get();
-    const switched = collection.observe(state.settings.url, name);
+    const switched = collection.follow(listing);
     if (switched) events.emit({ type: 'collectionSwitched' });
-    const patch = listPatch({ state, result, switched, pick, remembered: memory.recall(collection.current()) });
+    const patch = listPatch({ state, result, switched, pick, remembered: collection.recall() });
     const origin = { url: state.settings.url, collection: collection.current() };
     const next = store.patch({ ...patch, ...resumePatch(state, switched), origin });
     settlePick(result, next.selectedSource);
@@ -85,5 +84,5 @@ export const createSelection = ({ storage, store, events }: SelectionDeps) => {
     emitSources();
   };
 
-  return { applyList, select, rename, announceSwitch: collection.announce, interrupt: collection.interrupt };
+  return { applyList, select, rename, collection };
 };

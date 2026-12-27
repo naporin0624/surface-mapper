@@ -77,6 +77,7 @@ const wireParts = ({ connection, storage, setTimer, clearTimer }: ObsSessionDeps
   const catalog = createCatalog({
     client: () => connection.client,
     retries: () => gate.rejoining(),
+    unfinished: selection.collection.isRenaming,
     onSources: selection.applyList,
     onRetrying: (error) => {
       const { sources } = store.patch({ sourcesError: error });

@@ -23,10 +23,12 @@ const fakeCollectionEvents = (inventory: () => (() => void) | null) => {
   const changed = listenerSlot<() => void>();
   const renamed = listenerSlot<(from: string, to: string) => void>();
   const getSceneCollection = vi.fn(async (): Promise<string | null> => 'Untitled');
+  const listSceneCollections = vi.fn(async (): Promise<string[] | null> => ['Untitled']);
 
   return {
-    client: { getSceneCollection, onCollectionChanging: changing.listen, onCollectionChanged: changed.listen, onInputRenamed: renamed.listen },
+    client: { getSceneCollection, listSceneCollections, onCollectionChanging: changing.listen, onCollectionChanged: changed.listen, onInputRenamed: renamed.listen },
     getSceneCollection,
+    listSceneCollections,
     startCollectionChange: (): void => changing.get()?.(),
     finishCollectionChange: (): void => changed.get()?.(),
     renameInput: (from: string, to: string): void => {
@@ -92,6 +94,7 @@ export const withCollections = (obs: FakeObs, collections: Collections, initial:
   const missing = (name: string) => ({ ok: false, error: `source not found: ${name}` }) as const;
 
   obs.getSceneCollection.mockImplementation(async () => state.current);
+  obs.listSceneCollections.mockImplementation(async () => Object.keys(collections));
   obs.listMappingSources.mockImplementation(async () => ({ ok: true, sources: Object.keys(sourcesOf()).map((name) => ({ name, width: 1920, height: 1080 })) }));
   obs.getMapping.mockImplementation(async (name: string) => {
     const found = sourcesOf()[name];

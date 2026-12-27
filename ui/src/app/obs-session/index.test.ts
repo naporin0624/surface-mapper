@@ -10,6 +10,7 @@ type FakeConn = {
   listMappingSources: ReturnType<typeof vi.fn>;
   listInputs: ReturnType<typeof vi.fn>;
   getSceneCollection: ReturnType<typeof vi.fn>;
+  listSceneCollections: ReturnType<typeof vi.fn>;
   close: (code: number) => void;
   onClose: ReturnType<typeof vi.fn>;
   listening: () => boolean;
@@ -37,14 +38,15 @@ const fakeConn = ({ replacesSocket = false }: FakeConnOptions = {}): FakeConn =>
     };
   });
   const getSceneCollection = vi.fn(async (): Promise<string | null> => 'A');
-  const client = { listMappingSources, listInputs, getSceneCollection } as unknown as ObsClient;
+  const listSceneCollections = vi.fn(async (): Promise<string[] | null> => ['A', 'B']);
+  const client = { listMappingSources, listInputs, getSceneCollection, listSceneCollections } as unknown as ObsClient;
   const conn: ObsConnection = {
     client,
     connect,
     disconnect,
     onClose: onClose as ObsConnection['onClose'],
   };
-  return { conn, connect, disconnect, listMappingSources, listInputs, getSceneCollection, close: (code) => closeCb?.(code), onClose, listening: () => closeCb !== null };
+  return { conn, connect, disconnect, listMappingSources, listInputs, getSceneCollection, listSceneCollections, close: (code) => closeCb?.(code), onClose, listening: () => closeCb !== null };
 };
 
 const memoryStorage = (initial: Record<string, string> = {}) => {
@@ -591,6 +593,170 @@ describe('createObsSession', () => {
       made.session.selectSource(null);
       expect(made.session.getState().selectedSource).toBeNull();
       expect(remembered(made.storage)).toEqual({ A: 'Map' });
+    });
+  });
+
+  describe('a renamed scene collection', () => {
+    const listed = (...names: string[]) => ({ ok: true, sources: names.map((name) => ({ name, width: 1, height: 1 })) }) as const;
+    const failed = { ok: false, error: 'not ready' } as const;
+    const RETRIES_MS = 3500;
+
+    /** `Map` chosen in collection `A`, over an open connection. */
+    const editing = async () => {
+      const made = setup();
+      made.f.listSceneCollections.mockResolvedValue(['A', 'C']);
+      made.f.listMappingSources.mockResolvedValue(listed('Map', 'Other'));
+      made.session.start();
+      await settle();
+      await made.session.reloadSources();
+      made.session.selectSource('Map');
+      made.events.length = 0;
+      return made;
+    };
+
+    type Made = Awaited<ReturnType<typeof editing>>;
+
+    const answer = ({ f }: Made, current: string | null, all: string[] | null, result: ReturnType<typeof listed> | typeof failed = listed('Map', 'Other')): void => {
+      f.getSceneCollection.mockResolvedValue(current);
+      f.listSceneCollections.mockResolvedValue(all);
+      f.listMappingSources.mockResolvedValue(result);
+    };
+
+    /** The consumer reloads on CurrentSceneCollectionChanged. */
+    const finish = async ({ session }: Made): Promise<void> => {
+      session.collectionChanged();
+      await session.reloadSources();
+    };
+
+    const switches = ({ events }: Made): number => events.filter((e) => e.type === 'collectionSwitched').length;
+    const memoryOf = ({ storage }: Made): unknown => JSON.parse(storage.data.get(STORAGE_KEYS.sources) ?? '{}');
+
+    const expectKept = (made: Made): void => {
+      expect(made.session.getState()).toMatchObject({ selectedSource: 'Map', generation: 0, paused: false, origin: { url: DEFAULT_URL, collection: 'B' } });
+      expect(switches(made)).toBe(0);
+      expect(memoryOf(made)).toEqual({ B: 'Map' });
+    };
+
+    const expectSwitched = (made: Made): void => {
+      expect(made.session.getState()).toMatchObject({ selectedSource: null, generation: 1 });
+      expect(switches(made)).toBe(1);
+      expect(memoryOf(made)).toEqual({ A: 'Map' });
+    };
+
+    it('keeps the selection when only the changed event arrives and the old name is gone (OBS 31)', async () => {
+      const made = await editing();
+      answer(made, 'B', ['B', 'C']);
+      await finish(made);
+      expectKept(made);
+      expect(made.events.at(-1)).toEqual({ type: 'listSettled', switched: false, reselected: false });
+    });
+
+    it.each([
+      ['an empty list', listed()],
+      ['a partial list', listed('Other')],
+      ['a full list', listed('Map', 'Other')],
+      ['a failed list', failed],
+    ])('waits for the changed event over %s while OBS 31 loads the renamed collection', async (_case, partial) => {
+      const made = await editing();
+      answer(made, 'B', ['B', 'C'], partial);
+      made.session.inventoryChanged();
+      await settle(100);
+      expect(made.session.getState()).toMatchObject({ selectedSource: 'Map', sourcesError: null });
+      expect(made.session.getState().sources).toHaveLength(2);
+      answer(made, 'B', ['B', 'C']);
+      await finish(made);
+      await settle(RETRIES_MS);
+      expectKept(made);
+    });
+
+    it('accepts the new name without any event once the wait is over (OBS 30)', async () => {
+      const made = await editing();
+      answer(made, 'B', ['B', 'C']);
+      made.session.inventoryChanged();
+      await settle(RETRIES_MS);
+      expectKept(made);
+      made.session.dispose();
+      expect(vi.getTimerCount()).toBe(0);
+    });
+
+    it('switches once the wait is over when the open Mapping never comes back', async () => {
+      const made = await editing();
+      answer(made, 'B', ['B', 'C'], listed('X', 'Y'));
+      made.session.inventoryChanged();
+      await settle(RETRIES_MS);
+      expectSwitched(made);
+    });
+
+    it('stops waiting when the connection drops', async () => {
+      const made = await editing();
+      answer(made, 'B', ['B', 'C']);
+      made.session.inventoryChanged();
+      await settle();
+      made.f.connect.mockRejectedValue(new Error('refused'));
+      made.f.close(1006);
+      made.f.listMappingSources.mockClear();
+      await settle(RETRIES_MS);
+      expect(made.f.listMappingSources).not.toHaveBeenCalled();
+    });
+
+    it('drops what an earlier collection of the new name remembered', async () => {
+      const made = await editing();
+      made.storage.write(STORAGE_KEYS.sources, JSON.stringify({ A: 'Map', B: 'Other' }));
+      answer(made, 'B', ['B', 'C']);
+      await finish(made);
+      expect(memoryOf(made)).toEqual({ B: 'Map' });
+    });
+
+    it('takes a duplicate for another collection: the old name is still there', async () => {
+      const made = await editing();
+      answer(made, 'B', ['A', 'B', 'C'], listed('Map', 'Other', 'Third'));
+      await finish(made);
+      expect(switches(made)).toBe(1);
+      expect(made.session.getState().generation).toBe(1);
+      expect(memoryOf(made)).toEqual({ A: 'Map' });
+    });
+
+    it('takes the switch that follows a removal for another collection', async () => {
+      const made = await editing();
+      made.session.collectionChanging();
+      answer(made, 'B', ['B', 'C']);
+      await finish(made);
+      expect(switches(made)).toBe(1);
+      expect(memoryOf(made)).toEqual({ A: 'Map' });
+    });
+
+    it.each([
+      ['the collections cannot be listed', 'B', null, listed('Map', 'Other', 'Third')],
+      ['the Mappings cannot be listed', 'B', ['B', 'C'], failed],
+      ['the open Mapping is gone', 'B', ['B', 'C'], listed('X', 'Y')],
+      ['the names contradict each other', 'B', ['C'], listed('Map', 'Other')],
+    ])('switches after a changed event when %s', async (_case, current, all, result) => {
+      const made = await editing();
+      answer(made, current, all, result);
+      await finish(made);
+      expect(switches(made)).toBe(1);
+      expect(memoryOf(made)).toEqual({ A: 'Map' });
+    });
+
+    it('takes a new name found after a reconnect for another collection', async () => {
+      const made = await editing();
+      made.f.close(1006);
+      await settle(500);
+      answer(made, 'B', ['B', 'C']);
+      await made.session.reloadSources();
+      expect(switches(made)).toBe(1);
+    });
+
+    it('recognises a rename that follows a real switch', async () => {
+      const made = await editing();
+      made.session.collectionChanging();
+      answer(made, 'C', ['A', 'C']);
+      await finish(made);
+      made.session.selectSource('Map');
+      answer(made, 'D', ['A', 'D']);
+      await finish(made);
+      expect(switches(made)).toBe(1);
+      expect(memoryOf(made)).toEqual({ A: 'Map', D: 'Map' });
     });
   });
 

@@ -35,6 +35,8 @@ export interface ObsClient {
   onInventoryChanged(cb: () => void): () => void;
   /** The current scene collection; null when OBS cannot tell. */
   getSceneCollection(): Promise<string | null>;
+  /** Every scene collection; null, or no such method, when they cannot be listed. */
+  listSceneCollections?(): Promise<string[] | null>;
   /** From here until onCollectionChanged the input lists are partial. */
   onCollectionChanging(cb: () => void): () => void;
   onCollectionChanged(cb: () => void): () => void;
@@ -134,14 +136,23 @@ const subscribeRenames = (obs: ObsSocket, cb: (from: string, to: string) => void
   };
 };
 
-const sceneCollectionName = async (obs: ObsSocket): Promise<string | null> => {
+const readSceneCollections = async (obs: ObsSocket) => {
   try {
-    const res = await obs.call('GetSceneCollectionList');
-    return typeof res.currentSceneCollectionName === 'string' ? res.currentSceneCollectionName : null;
+    return await obs.call('GetSceneCollectionList');
   } catch (e) {
     console.warn('GetSceneCollectionList failed', e);
     return null;
   }
+};
+
+const sceneCollectionName = async (obs: ObsSocket): Promise<string | null> => {
+  const name: unknown = (await readSceneCollections(obs))?.currentSceneCollectionName;
+  return typeof name === 'string' ? name : null;
+};
+
+const sceneCollectionNames = async (obs: ObsSocket): Promise<string[] | null> => {
+  const names: unknown = (await readSceneCollections(obs))?.sceneCollections;
+  return Array.isArray(names) ? names.filter((name) => typeof name === 'string') : null;
 };
 
 /** The slice of OBSWebSocket the client uses (lets tests pass a fake). */
@@ -191,6 +202,7 @@ export const createClient = (obs: ObsSocket): ObsClient => {
     onOverlayChanged: (cb) => subscribeVendor(obs, overlayChangedHandler(cb)),
     onInventoryChanged: (cb) => subscribeSignals(obs, INVENTORY_EVENTS, cb),
     getSceneCollection: () => sceneCollectionName(obs),
+    listSceneCollections: () => sceneCollectionNames(obs),
     onCollectionChanging: (cb) => subscribeSignals(obs, ['CurrentSceneCollectionChanging'], cb),
     onCollectionChanged: (cb) => subscribeSignals(obs, ['CurrentSceneCollectionChanged'], cb),
     onInputRenamed: (cb) => subscribeRenames(obs, cb),

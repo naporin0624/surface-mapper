@@ -3,11 +3,16 @@ import { createListRetry } from './list-retry';
 
 export type SourcesResult = VendorResult<{ sources: MappingSourceInfo[] }>;
 
+/** One answer from OBS; a null collection could not be named, null collections could not be listed. */
+export type Listing = { collection: string | null; collections: readonly string[] | null; result: SourcesResult };
+
 export type CatalogDeps = {
   client: () => ObsClient;
   /** Whether a failed source list is worth retrying before it counts. */
   retries: () => boolean;
-  onSources: (collection: string | null, result: SourcesResult) => void;
+  /** Whether the list may be a collection still loading under its new name, so that a later one should decide. */
+  unfinished: (listing: Listing) => boolean;
+  onSources: (listing: Listing) => void;
   /** A failed list that will be retried. */
   onRetrying: (error: string) => void;
   onInputs: (inputs: string[]) => void;
@@ -24,19 +29,22 @@ const createSourcesCatalog = (d: CatalogDeps) => {
     const client = d.client();
     // asked twice: a single unanswered request would otherwise count as a switch after a reconnect
     const collection = (await client.getSceneCollection()) ?? (await client.getSceneCollection());
+    const collections = (await client.listSceneCollections?.()) ?? null;
     const result = await client.listMappingSources();
-    if (mine === latest) settle(collection, result);
+    if (mine === latest) settle({ collection, collections, result });
   };
 
   const retry = createListRetry({ retry: () => void request(), setTimer: d.setTimer, clearTimer: d.clearTimer });
 
-  const settle = (collection: string | null, result: SourcesResult): void => {
+  const settle = (listing: Listing): void => {
+    const { result } = listing;
+    if (d.unfinished(listing) && retry.next()) return;
     if (!result.ok && d.retries() && retry.next()) {
       d.onRetrying(result.error);
       return;
     }
     retry.reset();
-    d.onSources(collection, result);
+    d.onSources(listing);
   };
 
   return {
