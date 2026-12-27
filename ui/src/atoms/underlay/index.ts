@@ -2,7 +2,7 @@ import { atom, type Getter, type Setter } from 'jotai';
 import { atomWithLazy, selectAtom } from 'jotai/utils';
 import { messagesAtom } from '../../i18n/messages-atom';
 import { canShowImage } from '../../underlay/can-show-image';
-import { createIdbUnderlayStore, type UnderlayKey, type UnderlaySettings, type UnderlayStore } from '../../underlay/store';
+import { createIdbUnderlayStore, recordKey, type UnderlayKey, type UnderlaySettings, type UnderlayStore } from '../../underlay/store';
 import { originAtom, selectedSourceAtom } from '../session';
 import { reportErrorAtom } from '../toast';
 
@@ -28,8 +28,10 @@ export const underlayDepsAtom = atomWithLazy<UnderlayDeps>(() => ({
 const stateAtom = atom<UnderlayState>({ kind: 'none', key: null });
 const generationAtom = atom(0);
 
-/** The last choose or remove; a file still being checked gives way to a later one for the same key. */
-const latestEditAtom = atom<{ key: UnderlayKey | null }>({ key: null });
+const editCountAtom = atom(0);
+
+/** The newest choose or remove that took effect, by key. */
+const settledEditsAtom = atom<ReadonlyMap<string, number>>(new Map());
 
 export const underlayAtom = atom((get) => get(stateAtom));
 
@@ -54,6 +56,21 @@ const nextGeneration = (get: Getter, set: Setter): number => {
   const next = get(generationAtom) + 1;
   set(generationAtom, next);
   return next;
+};
+
+const nextEdit = (get: Getter, set: Setter): number => {
+  const next = get(editCountAtom) + 1;
+  set(editCountAtom, next);
+  return next;
+};
+
+/** False when a newer edit of the same key has already taken effect, so the older one must be dropped. */
+const settleEdit = (get: Getter, set: Setter, key: UnderlayKey, edit: number): boolean => {
+  const settled = get(settledEditsAtom);
+  const id = JSON.stringify(recordKey(key));
+  if ((settled.get(id) ?? 0) > edit) return false;
+  set(settledEditsAtom, new Map([...settled, [id, edit]]));
+  return true;
 };
 
 const replaceState = (get: Getter, set: Setter, next: UnderlayState): void => {
@@ -110,15 +127,13 @@ const showChosen = (get: Getter, set: Setter, key: UnderlayKey, file: File): boo
 
 /** The checked file replaces the underlay; if the editor moved to another source meanwhile, it is only stored. */
 export const chooseUnderlayAtom = atom(null, async (get, set, key: UnderlayKey, file: File): Promise<void> => {
-  const edit = { key };
-  set(latestEditAtom, edit);
+  const edit = nextEdit(get, set);
   const { key: keyBefore } = get(stateAtom);
   if (!(await isShowable(get, file))) {
     set(reportErrorAtom, get(messagesAtom).underlayNotImage);
     return;
   }
-  const latest = get(latestEditAtom);
-  if (latest !== edit && sameKey(latest.key, key)) return;
+  if (!settleEdit(get, set, key, edit)) return;
   const { key: keyNow } = get(stateAtom);
   const switchedAway = !sameKey(keyNow, keyBefore) && !sameKey(keyNow, key);
   if (!switchedAway && !showChosen(get, set, key, file)) return;
@@ -127,10 +142,10 @@ export const chooseUnderlayAtom = atom(null, async (get, set, key: UnderlayKey, 
 
 export const removeUnderlayAtom = atom(null, async (get, set): Promise<void> => {
   const { key } = get(stateAtom);
-  set(latestEditAtom, { key });
   nextGeneration(get, set);
   replaceState(get, set, { kind: 'none', key });
   if (key === null) return;
+  settleEdit(get, set, key, nextEdit(get, set));
   await attempt(set, get(messagesAtom).underlayRemoveFailed, () => get(underlayDepsAtom).store.remove(key));
 });
 
