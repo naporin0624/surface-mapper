@@ -1,11 +1,14 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { useReducer } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { withCrop } from '../../editor/crop';
-import type { Selection } from '../../editor/state';
+import { reducer } from '../../editor/reducer';
+import { initialEditorState, type Selection } from '../../editor/state';
 import { gn, groupOf, mapOf, sn, surf } from '../../geometry/fixtures';
 import type { Mapping, Surface } from '../../model/mapping';
+import { jaNaming } from '../../test/naming';
 import { Inspector } from '.';
 
 afterEach(cleanup);
@@ -150,5 +153,29 @@ describe('Inspector crop range', () => {
   it('states the limits the crop is held to', () => {
     const crop = { ...full, x: 0.3, width: 0.5 };
     expect([withCrop(full, 'x', 2).x, withCrop(full, 'y', -1).y, withCrop(crop, 'width', 2).width, withCrop(full, 'height', 0).height]).toEqual([0.999, 0, 0.7, 0.001]);
+  });
+});
+
+describe('Inspector name field', () => {
+  const Live = () => {
+    const [state, dispatch] = useReducer(reducer, { ...initialEditorState(mapping), selection: { surfaceIds: ['b'], groupIds: [], corner: null } });
+    return (
+      <Inspector
+        mapping={state.mapping}
+        selection={state.selection}
+        shapeEdit={state.shapeEdit}
+        inputs={['src']}
+        dispatch={(a) => dispatch(a.type === 'addSurface' || a.type === 'duplicateSelected' || a.type === 'group' ? { ...a, naming: jaNaming } : a)}
+      />
+    );
+  };
+
+  it.each(['', '\u3000'])('shows the old name again after %j is committed', async (typed) => {
+    render(<Live />);
+    const name = screen.getByLabelText<HTMLInputElement>('名前');
+    const before = name.value;
+    await userEvent.clear(name);
+    await userEvent.type(name, `${typed}{Enter}`);
+    expect(name.value).toBe(before);
   });
 });

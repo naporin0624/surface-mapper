@@ -315,6 +315,28 @@ describe('groups keep the tree valid', () => {
   });
 });
 
+describe('blank names', () => {
+  const start = () => initialEditorState({ ...mk(surf('a', 0, 0)), groups: [groupOf('g1')], layers: [gn('g1', sn('a'))] });
+  const blanks = ['', '  ', '\u3000', ' \u3000\t'];
+
+  it.each(blanks)('keeps both names when given %j', (name) => {
+    const s = start();
+    expect(run(s, { type: 'patchSurface', surfaceId: 'a', patch: { name } })).toBe(s);
+    expect(run(s, { type: 'patchGroup', groupId: 'g1', patch: { name } })).toBe(s);
+  });
+
+  it('applies the other keys of the same patch', () => {
+    const before = start();
+    const surface = run(before, { type: 'patchSurface', surfaceId: 'a', patch: { name: '', visible: false } }).mapping.surfaces[0];
+    expect([surface?.name, surface?.visible]).toEqual([before.mapping.surfaces[0]?.name, false]);
+  });
+
+  it('stores a valid name untrimmed', () => {
+    const s = run(start(), { type: 'patchSurface', surfaceId: 'a', patch: { name: ' a\u3000' } });
+    expect(s.mapping.surfaces[0]?.name).toBe(' a\u3000');
+  });
+});
+
 describe('history', () => {
   it('undo then redo round-trips and a new edit clears future', () => {
     const edited = run(base(), sel(['a']), { type: 'nudge', dx: 1, dy: 0 });

@@ -215,9 +215,12 @@ const movedNodes = (m: Mapping, ids: readonly string[], target: NodeTarget): Map
 
 const clampSpacing = (value: number, current: number): number => (Number.isFinite(value) ? Math.max(0, Math.min(MAX_SPACING, value)) : current);
 
+// A blank name (full-width spaces included) would leave the row and its buttons unnamed.
+const renamed = (current: string, name: string | undefined): string => (name === undefined || name.trim() === '' ? current : name);
+
 const mergedGroup = (g: Group, patch: Partial<Pick<Group, 'name' | 'visible' | 'layout'>>): Group => ({
   ...g,
-  name: patch.name === undefined || patch.name === '' ? g.name : patch.name,
+  name: renamed(g.name, patch.name),
   visible: patch.visible ?? g.visible,
   layout: patch.layout === undefined ? g.layout : { ...patch.layout, gap: clampSpacing(patch.layout.gap, g.layout.gap), padding: clampSpacing(patch.layout.padding, g.layout.padding) },
 });
@@ -341,7 +344,7 @@ const handlers: Handlers = {
   patchSurface: (s, a) =>
     commit(
       s,
-      mapSurface(s.mapping, a.surfaceId, (x) => ({ ...x, ...a.patch })),
+      mapSurface(s.mapping, a.surfaceId, (x) => ({ ...x, ...a.patch, name: renamed(x.name, a.patch.name) })),
     ),
   setSources: (s, a) => commit(s, withSources(s.mapping, new Set(a.surfaceIds), a.source)),
   setGrid: (s, a) => (Number.isFinite(a.size) && a.size > 0 && a.size <= GRID_MAX ? commit(s, { ...s.mapping, grid: { size: a.size } }) : s),
