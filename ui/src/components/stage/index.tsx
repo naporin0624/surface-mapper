@@ -56,6 +56,19 @@ const canvasBox = (board: Bounds, canvas: { width: number; height: number }) => 
 
 const focusStage = (ref: RefObject<HTMLDivElement | null>): void => ref.current?.focus({ preventScroll: true });
 
+const nothingFocused = (): boolean => document.activeElement === null || document.activeElement === document.body;
+
+const useFocusWhenIdle = (ref: RefObject<HTMLDivElement | null>): void => {
+  useEffect(() => {
+    if (!nothingFocused()) return undefined;
+    // a popover that just closed gives focus back on the next frame, so look again after that
+    const frame = requestAnimationFrame(() => {
+      if (nothingFocused()) focusStage(ref);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [ref]);
+};
+
 /** Live preview of every surface (screenshots warped in the browser) with draggable corner handles on top. */
 export const Stage = ({ state, dispatch, client, online }: Props) => {
   const t = useT();
@@ -75,9 +88,7 @@ export const Stage = ({ state, dispatch, client, online }: Props) => {
   );
   const drag = useStageDrag({ state, dispatch, svgRef, scale });
 
-  useEffect(() => {
-    focusStage(focusRef);
-  }, []);
+  useFocusWhenIdle(focusRef);
 
   return (
     <div className={outerCls} tabIndex={0} role="application" aria-label={t.stageLabel} ref={focusRef} onPointerDownCapture={() => focusStage(focusRef)} onKeyDown={onKeyDown}>
