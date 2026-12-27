@@ -266,6 +266,53 @@ describe('Editor import into a Mapping whose uuid is not known yet', () => {
   });
 });
 
+describe('Editor import when the Mapping goes away while the resolution mismatch is shown', () => {
+  useEnvironment();
+
+  const openMismatch = async (): Promise<Made> => {
+    const made = await setup();
+    const file = await pickSlowFile(made);
+    await file.finish(otherSize);
+    expect(screen.queryByText(made.t.importTitle)).not.toBeNull();
+    return made;
+  };
+
+  const remove = async (made: Made): Promise<void> => {
+    made.removeMap();
+    await inventoryChanged(made);
+  };
+
+  it.each<[string, (made: Made) => Promise<void>]>([
+    ['it is deleted', remove],
+    ['it is renamed', (made) => act(async () => made.world.rename('Map', 'Wall'))],
+    ['the scene collection is switched', (made) => act(async () => made.world.switchTo('B'))],
+  ])('closes the dialog and tells once that the import was cancelled when %s', async (_name, change) => {
+    const made = await openMismatch();
+    await change(made);
+    await tick();
+    expect(screen.queryByText(made.t.importTitle)).toBeNull();
+    expect(made.toasts()).toEqual([made.t.errorImportTargetChanged]);
+    expect(made.written()).toEqual([]);
+  });
+
+  it('does not show the dialog again for a new Mapping of that name', async () => {
+    const made = await openMismatch();
+    await remove(made);
+    await recreate(made);
+    await made.select('Map');
+    await tick();
+    expect(screen.queryByText(made.t.importTitle)).toBeNull();
+    expect(made.toasts()).toEqual([made.t.errorImportTargetChanged]);
+  });
+
+  it('tells nothing when the import was called off before', async () => {
+    const made = await openMismatch();
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: made.t.importCancel })));
+    await remove(made);
+    expect(made.toasts()).toEqual([]);
+  });
+});
+
 describe('Editor import while the selected Mapping is not open yet', () => {
   useEnvironment();
 

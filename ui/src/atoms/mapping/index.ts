@@ -3,6 +3,7 @@ import { atomWithRefresh } from 'jotai/utils';
 import type { LoadResult, MappingSyncState } from '../../app/mapping-sync';
 import type { ObsSession } from '../../app/obs-session';
 import { arrivalOf } from '../../app/obs-session/arrivals';
+import type { Canvas } from '../../io/import';
 import type { Mapping } from '../../model/mapping';
 import type { Action, UiAction } from '../../editor/reducer';
 import type { EditorState } from '../../editor/state';
@@ -122,7 +123,7 @@ export const groupSelectionAtom = atom(null, (get, set): void => {
 });
 export const setOverlayAtom = commandAtom((i, enabled: boolean) => i.sync.setOverlay(enabled));
 
-/** The Mapping a file was picked for. One of the same name has another generation in another scene collection, or else another uuid; `arrival` tells them apart while the uuid is unknown. */
+/** The Mapping a file was picked for. One of the same name has another generation in another scene collection, or else another uuid; `arrival` tells whether a uuid that was unknown may be read as the same one. */
 export type ImportTarget = { source: string; generation: number; uuid: string | null; arrival: number };
 
 /** Names the Mapping that `source` stands for now, to pick a file for. */
@@ -147,6 +148,22 @@ export const confirmImportTargetAtom = atom(null, (get, set, target: ImportTarge
   if (isOpenTarget(get, target)) return true;
   set(reportErrorAtom, get(messagesAtom).errorImportTargetChanged);
   return false;
+});
+
+/** An import waiting for the user to decide about its resolution, `current` being the one of the target. */
+export type PendingImport = { target: ImportTarget; mapping: Mapping; current: Canvas };
+
+/** Outlives the editor, which goes away together with the Mapping. */
+export const pendingImportAtom = atom<PendingImport | null>(null);
+
+/** Calls the pending import off, and tells so, once its Mapping is no longer the selected one. */
+export const dropPendingImportAtom = atom(null, (get, set): void => {
+  const pending = get(pendingImportAtom);
+  if (pending === null) return;
+  const { selectedSource, generation } = get(instancesAtom).session.getState();
+  if (selectedSource === pending.target.source && generation === pending.target.generation) return;
+  set(pendingImportAtom, null);
+  set(reportErrorAtom, get(messagesAtom).errorImportTargetChanged);
 });
 
 /** Calls back once the connection was lost and the scenes changed, in either order: nobody can tell any more how an import ended. */

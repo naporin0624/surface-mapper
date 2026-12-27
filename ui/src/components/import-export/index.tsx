@@ -1,14 +1,13 @@
-import { useRef, useState } from 'react';
+import { useRef } from 'react';
+import { useAtom } from 'jotai';
 import { IconButton, type IconButtonProps } from '@naporin0624/ui/icon-button';
 import { ExportIcon, ImportIcon } from '@naporin0624/ui/icons';
-import type { ImportTarget } from '../../atoms/mapping';
+import { pendingImportAtom, type ImportTarget, type PendingImport } from '../../atoms/mapping';
 import { useT } from '../../i18n/use-t';
 import { downloadMapping } from '../../io/export';
-import { parseImport, scaleMapping, type ImportResult } from '../../io/import';
+import { parseImport, scaleMapping } from '../../io/import';
 import type { Mapping } from '../../model/mapping';
 import { ImportDialog } from '../import-dialog';
-
-type Mismatch = Extract<ImportResult, { kind: 'mismatch' }> & { target: ImportTarget };
 
 type Props = {
   mapping: Mapping;
@@ -35,7 +34,7 @@ const readText = async (file: File): Promise<string | null> => {
 /** Reads a picked file, then applies it or keeps it until the resolution mismatch is decided. */
 const useImport = ({ mapping, target, onConfirmTarget, onApply, onError }: Omit<Props, 'importUnavailable' | 'onExported'>) => {
   const t = useT();
-  const [mismatch, setMismatch] = useState<Mismatch | null>(null);
+  const [mismatch, setMismatch] = useAtom(pendingImportAtom);
 
   const onFile = async (file: File | undefined): Promise<void> => {
     if (file === undefined) return;
@@ -48,9 +47,9 @@ const useImport = ({ mapping, target, onConfirmTarget, onApply, onError }: Omit<
     const r = parseImport(text, mapping.canvas);
     if (r.kind === 'error') onError(r.message);
     else if (r.kind === 'ok') await onApply(target, r.mapping);
-    else setMismatch({ ...r, target });
+    else setMismatch({ target, mapping: r.mapping, current: r.current });
   };
-  const decide = (build: (m: Mismatch) => Mapping): void => {
+  const decide = (build: (m: PendingImport) => Mapping): void => {
     const m = mismatch;
     setMismatch(null);
     if (m !== null) void onApply(m.target, build(m));
