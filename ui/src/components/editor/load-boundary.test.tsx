@@ -95,3 +95,20 @@ describe('LoadBoundary after a failed load', () => {
     expect(screen.queryByText('the editor')).not.toBeNull();
   });
 });
+
+describe('LoadBoundary while loading', () => {
+  it('says so in a status region', () => {
+    const { store } = buildStore(fakeObs(mapping(10)));
+    const Pending = (): never => {
+      throw new Promise(() => undefined);
+    };
+    render(
+      <Provider store={store}>
+        <LoadBoundary>
+          <Pending />
+        </LoadBoundary>
+      </Provider>,
+    );
+    expect(screen.getByRole('status').textContent).toBe(store.get(messagesAtom).editorLoading);
+  });
+});

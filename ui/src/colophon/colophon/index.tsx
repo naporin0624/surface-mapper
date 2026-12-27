@@ -3,6 +3,7 @@ import { Provider, createStore } from 'jotai';
 import { Link } from 'react-aria-components';
 import { AlignBottomIcon, AlignCenterHIcon, AlignCenterVIcon, AlignLeftIcon, AlignRightIcon, AlignTopIcon, DistributeHIcon, DistributeVIcon, OverlayIcon } from '@naporin0624/ui/icons';
 import { ConnectPanel } from '../../components/connect-panel';
+import { StallNotice } from '../../components/source-picker/stall-notice';
 import { BulkSourceFields } from '../../components/bulk-source-fields';
 import { GroupInspector } from '../../components/group-inspector';
 import { Inspector } from '../../components/inspector';
@@ -23,6 +24,7 @@ import { rectCorners } from '../../geometry/rect';
 import type { Mapping, Mask, Surface } from '../../model/mapping';
 import { pageCls, headingCls, caseCls, captionCls, linkCls, frameCls } from './styles.css';
 
+const noFocusFallback = { current: null };
 const longName = 'Camera feed from the stage left wide angle lens with a very long name';
 
 const Case = ({ title, children }: { title: string; children: ReactNode }) => (
@@ -154,10 +156,16 @@ const OverlayToggleCases = () => {
 const ConnectCases = () => (
   <>
     <Case title="ConnectPanel / idle">
-      <ConnectPanel initial={{ url: 'ws://127.0.0.1:4455', password: 'secret' }} state={{ kind: 'idle' }} onConnect={noop} onDisconnect={noop} />
+      <ConnectPanel initial={{ url: 'ws://127.0.0.1:4455', password: 'secret' }} state={{ kind: 'idle' }} checking={false} onConnect={noop} onDisconnect={noop} />
     </Case>
     <Case title="ConnectPanel / connected">
-      <ConnectPanel initial={{ url: 'ws://127.0.0.1:4455', password: 'secret' }} state={{ kind: 'open' }} onConnect={noop} onDisconnect={noop} />
+      <ConnectPanel initial={{ url: 'ws://127.0.0.1:4455', password: 'secret' }} state={{ kind: 'open' }} checking={false} onConnect={noop} onDisconnect={noop} />
+    </Case>
+    <Case title="ConnectPanel / checking the scene collection">
+      <ConnectPanel initial={{ url: 'ws://127.0.0.1:4455', password: 'secret' }} state={{ kind: 'open' }} checking onConnect={noop} onDisconnect={noop} />
+    </Case>
+    <Case title="SourcePicker / the check does not finish">
+      <StallNotice stalled onReload={noop} focusFallback={noFocusFallback} />
     </Case>
   </>
 );

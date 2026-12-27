@@ -13,43 +13,80 @@ export type ChangeGateDeps = {
   clearTimer: (handle: unknown) => void;
 };
 
-/** How long a change may stay unfinished before the user's reload gets out of it. */
-const CHANGE_OVERDUE_MS = 5000;
+/** How long a pause may last before the user is offered a reload, which then also gets out of an unfinished change. */
+const STALL_AFTER_MS = 5000;
 
-/** Whether a change is under way, and whether it has lasted too long to still be believed. */
-const createChangeClock = ({ setTimer, clearTimer }: Pick<ChangeGateDeps, 'setTimer' | 'clearTimer'>) => {
-  let changing = false;
-  let overdue = false;
+type StallDeps = Pick<ChangeGateDeps, 'store' | 'events' | 'setTimer' | 'clearTimer'>;
+
+/** The one clock of the current pause phase; nothing runs until restart(). */
+const createStallClock = ({ store, events, setTimer, clearTimer }: StallDeps) => {
   let timer: unknown = null;
 
-  const end = (): void => {
+  const stop = (): void => {
     if (timer !== null) clearTimer(timer);
     timer = null;
-    changing = false;
-    overdue = false;
+    if (store.get().stalled) store.patch({ stalled: false });
   };
 
   return {
-    changing: (): boolean => changing,
-    overdue: (): boolean => overdue,
-    begin: (): void => {
-      end();
-      changing = true;
+    stop,
+    restart: (): void => {
+      stop();
       timer = setTimer(() => {
-        overdue = true;
-      }, CHANGE_OVERDUE_MS);
+        timer = null;
+        store.patch({ stalled: true });
+        events.emit({ type: 'paused' });
+      }, STALL_AFTER_MS);
     },
-    end,
   };
 };
 
+/** Whether a change is under way. */
+const createChange = () => {
+  let changing = false;
+
+  return {
+    changing: (): boolean => changing,
+    begin: (): void => {
+      changing = true;
+    },
+    end: (): void => {
+      changing = false;
+    },
+  };
+};
+
+type Change = ReturnType<typeof createChange>;
+
+/** The commands a change under way holds back. */
+const createGatedCommands = ({ store, catalog, selection }: Pick<ChangeGateDeps, 'store' | 'catalog' | 'selection'>, change: Change) => ({
+  /** The user's reload also gets out of a change that never reported its end, once the pause has stalled. */
+  reloadSources: (): Promise<void> => {
+    if (change.changing() && !store.get().stalled) return Promise.resolve();
+    change.end();
+    return catalog.reloadSources();
+  },
+  /** Ignored while changing, when the lists are partial. */
+  inventoryChanged: (): void => {
+    if (change.changing()) return;
+    void catalog.reloadSources();
+    void catalog.reloadInputs();
+  },
+  rename: (from: string, to: string): void => {
+    if (!change.changing()) selection.rename(from, to);
+  },
+});
+
 /** What holds the lists back: a scene collection change under way, or a lost connection. */
 export const createChangeGate = ({ store, events, catalog, selection, setTimer, clearTimer }: ChangeGateDeps) => {
-  const clock = createChangeClock({ setTimer, clearTimer });
+  const clock = createStallClock({ store, events, setTimer, clearTimer });
+  const change = createChange();
   let changedSinceConnect = false;
 
+  /** Every call begins a new pause phase. */
   const pause = (): void => {
     store.patch({ paused: true });
+    clock.restart();
     events.emit({ type: 'paused' });
   };
 
@@ -58,42 +95,35 @@ export const createChangeGate = ({ store, events, catalog, selection, setTimer, 
     rejoining: (): boolean => store.get().paused && store.get().conn.kind === 'open' && !changedSinceConnect,
     start: (): void => {
       changedSinceConnect = true;
-      clock.begin();
+      change.begin();
       selection.collection.begin();
       catalog.invalidate();
       pause();
     },
     finish: (): void => {
       changedSinceConnect = true;
-      clock.end();
+      change.end();
       selection.collection.announce();
       pause();
     },
     /** The next connection starts clean; answers from this one are stale. */
     disconnected: (): void => {
       changedSinceConnect = false;
-      clock.end();
+      change.end();
+      clock.stop();
       catalog.invalidate();
       selection.collection.interrupt();
       store.patch({ paused: true });
     },
-    /** The user's reload also gets out of a change that never reported its end. */
-    reloadSources: (): Promise<void> => {
-      if (clock.changing() && !clock.overdue()) return Promise.resolve();
-      clock.end();
-      return catalog.reloadSources();
+    /** Open again: what is still paused now waits for a list. */
+    connected: (): void => {
+      if (store.get().paused) clock.restart();
     },
-    /** Ignored while changing, when the lists are partial. */
-    inventoryChanged: (): void => {
-      if (clock.changing()) return;
-      void catalog.reloadSources();
-      void catalog.reloadInputs();
-    },
-    rename: (from: string, to: string): void => {
-      if (!clock.changing()) selection.rename(from, to);
-    },
+    /** A list is about to end the pause. */
+    listed: (): void => clock.stop(),
+    ...createGatedCommands({ store, catalog, selection }, change),
     dispose: (): void => {
-      clock.end();
+      clock.stop();
       catalog.dispose();
     },
   };

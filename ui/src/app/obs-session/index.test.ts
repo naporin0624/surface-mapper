@@ -885,7 +885,8 @@ describe('createObsSession', () => {
 
     it('leaves no timer behind on dispose()', async () => {
       const made = await refused();
-      expect(vi.getTimerCount()).toBe(1);
+      // the pending retry and the pause's clock
+      expect(vi.getTimerCount()).toBe(2);
       made.session.dispose();
       expect(vi.getTimerCount()).toBe(0);
     });
@@ -944,7 +945,8 @@ describe('createObsSession', () => {
       const made = await refused();
       await settle(100);
       await made.session.reloadSources();
-      expect(vi.getTimerCount()).toBe(1);
+      // one retry only, beside the pause's clock
+      expect(vi.getTimerCount()).toBe(2);
       await settle(499);
       expect(requests(made)).toBe(2);
       await settle(1);
@@ -1048,5 +1050,141 @@ describe('createObsSession', () => {
     it('cancelTerminate() reports false when nothing is pending', () => {
       expect(setup().session.cancelTerminate()).toBe(false);
     });
+  });
+});
+
+describe('a pause that lasts', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  const connected = async () => {
+    const made = setup();
+    made.session.start();
+    await settle();
+    await made.session.reloadSources();
+    return made;
+  };
+
+  const unanswered = (made: Awaited<ReturnType<typeof connected>>): void => {
+    made.f.listMappingSources.mockImplementation(() => new Promise(() => undefined));
+  };
+
+  const stalled = (made: Awaited<ReturnType<typeof connected>>): boolean => made.session.getState().stalled;
+
+  /** As the lifecycle does: the change ends and the list is asked for at once. */
+  const finishAndReload = (made: Awaited<ReturnType<typeof connected>>): void => {
+    made.session.collectionChanged();
+    void made.session.reloadSources();
+  };
+
+  const reopened = async (made: Awaited<ReturnType<typeof connected>>): Promise<void> => {
+    made.f.close(1006);
+    await settle(500);
+    void made.session.reloadSources();
+  };
+
+  it('is not stalled without a pause', async () => {
+    const made = await connected();
+    await settle(60000);
+    expect(stalled(made)).toBe(false);
+  });
+
+  it('stalls an unfinished change after 5 s, at the moment the reload stops being ignored', async () => {
+    const made = await connected();
+    made.session.collectionChanging();
+    made.f.listMappingSources.mockClear();
+    await settle(4999);
+    await made.session.reloadSources();
+    expect(made.f.listMappingSources).not.toHaveBeenCalled();
+    expect(stalled(made)).toBe(false);
+    made.events.length = 0;
+    await settle(1);
+    expect(stalled(made)).toBe(true);
+    expect(made.events).toEqual([{ type: 'paused' }]);
+    await made.session.reloadSources();
+    expect(made.f.listMappingSources).toHaveBeenCalledTimes(1);
+    expect(made.session.getState()).toMatchObject({ paused: false, stalled: false });
+  });
+
+  it('counts anew while waiting for the list of a finished change', async () => {
+    const made = await connected();
+    unanswered(made);
+    made.session.collectionChanging();
+    await settle(3000);
+    finishAndReload(made);
+    await settle(4999);
+    expect(stalled(made)).toBe(false);
+    await settle(1);
+    expect(stalled(made)).toBe(true);
+  });
+
+  it('withdraws the stall when the change finishes late, and counts anew', async () => {
+    const made = await connected();
+    unanswered(made);
+    made.session.collectionChanging();
+    await settle(5000);
+    finishAndReload(made);
+    expect(stalled(made)).toBe(false);
+    await settle(5000);
+    expect(stalled(made)).toBe(true);
+  });
+
+  it('counts anew on a second change', async () => {
+    const made = await connected();
+    made.session.collectionChanging();
+    await settle(4000);
+    made.session.collectionChanging();
+    await settle(4999);
+    expect(stalled(made)).toBe(false);
+    await settle(1);
+    expect(stalled(made)).toBe(true);
+  });
+
+  it('counts from the reopening while waiting for the list after a reconnect', async () => {
+    const made = await connected();
+    unanswered(made);
+    await reopened(made);
+    expect(made.session.getState()).toMatchObject({ conn: { kind: 'open' }, paused: true, stalled: false });
+    await settle(4999);
+    expect(stalled(made)).toBe(false);
+    await settle(1);
+    expect(stalled(made)).toBe(true);
+  });
+
+  it('does not count while the connection is down', async () => {
+    const made = await connected();
+    made.f.connect.mockRejectedValue(new Error('refused'));
+    made.f.close(1006);
+    await settle(60000);
+    expect(made.session.getState()).toMatchObject({ paused: true, stalled: false });
+  });
+
+  it.each([
+    ['a disconnect', (made: Awaited<ReturnType<typeof connected>>) => made.session.disconnect()],
+    ['disposal', (made: Awaited<ReturnType<typeof connected>>) => made.session.dispose()],
+  ])('clears the stall and its timer on %s', async (_, end) => {
+    const made = await connected();
+    made.session.collectionChanging();
+    await settle(5000);
+    end(made);
+    expect(stalled(made)).toBe(false);
+
+    const other = await connected();
+    other.session.collectionChanging();
+    end(other);
+    await settle(60000);
+    expect(stalled(other)).toBe(false);
+  });
+
+  it('does not stall once the list has ended the pause', async () => {
+    const made = await connected();
+    made.session.collectionChanging();
+    finishAndReload(made);
+    await settle(60000);
+    expect(made.session.getState()).toMatchObject({ paused: false, stalled: false });
   });
 });
