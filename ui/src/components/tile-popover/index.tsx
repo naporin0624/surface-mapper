@@ -8,10 +8,11 @@ import { TileIcon } from '@naporin0624/ui/icons';
 import { NumberField } from '@naporin0624/ui/number-field';
 import { Popover } from '@naporin0624/ui/popover';
 import type { Bounds } from '../../geometry/rect';
-import { lineGrid, tileCells, type LineTile, type TileGrid } from '../../geometry/tile';
+import { lineGrid, maxTracks, tileCells, type LineTile, type TileGrid } from '../../geometry/tile';
 import type { Messages } from '../../i18n/messages';
 import { useT } from '../../i18n/use-t';
 import type { Direction } from '../../model/mapping';
+import { MAX_SPACING } from '../../model/validate-tree';
 import { actionsCls, bodyCls, cellCls, fieldsCls, filledCellCls, hintCls, noteCls, previewCls } from './styles.css';
 
 type Canvas = { width: number; height: number };
@@ -66,8 +67,8 @@ const GridForm = ({ count, canvas, onApply }: GridFormProps) => {
   return (
     <>
       <div className={fieldsCls}>
-        <NumberField labelPlacement="side" label={t.tileColumns} value={grid.cols} onCommit={(v) => setGrid({ ...grid, cols: wholeCount(v) })} />
-        <NumberField labelPlacement="side" label={t.tileRows} value={grid.rows} onCommit={(v) => setGrid({ ...grid, rows: wholeCount(v) })} />
+        <NumberField labelPlacement="side" label={t.tileColumns} value={grid.cols} max={maxTracks(count, grid.rows)} onCommit={(v) => setGrid({ ...grid, cols: wholeCount(v) })} />
+        <NumberField labelPlacement="side" label={t.tileRows} value={grid.rows} max={maxTracks(count, grid.cols)} onCommit={(v) => setGrid({ ...grid, rows: wholeCount(v) })} />
         <NumberField labelPlacement="side" label={t.tileGap} value={grid.gap} onCommit={(v) => setGrid({ ...grid, gap: Math.max(0, v) })} />
       </div>
       <Preview cells={cells} count={count} canvas={canvas} label={t.tilePreview(grid.cols, grid.rows)} />
@@ -98,7 +99,7 @@ const LineForm = ({ count, direction, canvas, onApply }: LineFormProps) => {
         </div>
       </FieldRow>
       <div className={fieldsCls}>
-        <NumberField labelPlacement="side" label={t.tileGap} value={line.gap} onCommit={(v) => setLine({ ...line, gap: Math.max(0, v) })} />
+        <NumberField labelPlacement="side" label={t.tileGap} value={line.gap} max={MAX_SPACING} onCommit={(v) => setLine({ ...line, gap: Math.max(0, v) })} />
       </div>
       <Preview cells={cells} count={count} canvas={canvas} label={t.tilePreview(grid.cols, grid.rows)} />
       <ApplyRow noRoom={cells.length === 0} onApply={() => onApply(line)} />

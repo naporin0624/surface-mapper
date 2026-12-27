@@ -8,12 +8,22 @@ export type LineTile = { direction: Direction; gap: number };
 
 export const lineGrid = (count: number, { direction, gap }: LineTile): TileGrid => (direction === 'row' ? { cols: count, rows: 1, gap } : { cols: 1, rows: count, gap });
 
+/** Cells the preview can redraw on every commit without a visible pause. */
+const MAX_GRID_CELLS = 1000;
+
+/** Far above the preview's limit, because a group line has one cell per child however many there are. */
+const MAX_COMPUTED_CELLS = 100_000;
+
+/** The most columns that fit beside `other` rows, or the reverse; there is always room for every surface. */
+export const maxTracks = (count: number, other: number): number => Math.max(1, Math.floor(MAX_GRID_CELLS / other), Math.ceil(count / other));
+
 const round3 = (v: number): number => Math.round(v * 1000) / 1000;
 
 const span = (length: number, count: number, gap: number): number => (length - gap * (count - 1)) / count;
 
-/** Equal row-major cells covering the area, with the gap between cells only. Empty when the gaps leave no room. */
+/** Equal row-major cells covering the area, with the gap between cells only. Empty when the gaps leave no room or there are too many cells. */
 export const tileCells = (area: Bounds, { cols, rows, gap }: TileGrid): Bounds[] => {
+  if (rows * cols > MAX_COMPUTED_CELLS) return [];
   const width = span(area.width, cols, gap);
   const height = span(area.height, rows, gap);
   if (width <= 0 || height <= 0) return [];
