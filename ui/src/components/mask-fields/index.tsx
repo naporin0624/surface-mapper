@@ -4,6 +4,7 @@ import { Button } from '@naporin0624/ui/button';
 import { ButtonGroup, type ButtonGroupOption } from '@naporin0624/ui/button-group';
 import { FieldRow } from '@naporin0624/ui/field-row';
 import { NumberField } from '@naporin0624/ui/number-field';
+import { SelectField } from '@naporin0624/ui/select-field';
 import { initialMask, isFiniteMask, maskKind, moveVertex, type MaskKind } from '../../editor/mask-edit';
 import type { UiAction } from '../../editor/reducer';
 import type { ShapeEdit } from '../../editor/state';
@@ -12,7 +13,7 @@ import { boundsOf } from '../../geometry/rect';
 import type { Messages } from '../../i18n/messages';
 import { useT } from '../../i18n/use-t';
 import type { EllipseMask, PolygonMask, Surface } from '../../model/mapping';
-import { headingCls, gridCls } from '../inspector/styles.css';
+import { gridCls, hintCls } from '../inspector/styles.css';
 import { maskCls } from './styles.css';
 
 type FieldProps = { surface: Surface; dispatch: Dispatch<UiAction> };
@@ -23,6 +24,15 @@ const kindsOf = (t: Messages): readonly ButtonGroupOption<MaskKind>[] => [
   { value: 'polygon', label: t.maskPolygon },
 ];
 
+const describedBy = (...ids: readonly (string | undefined)[]): string => ids.filter((id) => id !== undefined).join(' ');
+
+const FlatHint = ({ id, text }: { id: string | undefined; text: string }) =>
+  id === undefined ? null : (
+    <div id={id} className={hintCls}>
+      {text}
+    </div>
+  );
+
 const EllipseFields = ({ surface, mask, dispatch }: FieldProps & { mask: EllipseMask }) => {
   const t = useT();
   const bounds = boundsOf(surface);
@@ -31,6 +41,9 @@ const EllipseFields = ({ surface, mask, dispatch }: FieldProps & { mask: Ellipse
   // a typed px value is divided by the side, so a flat side takes no input
   const flatX = bounds.width === 0;
   const flatY = bounds.height === 0;
+  const hintId = useId();
+  const widthHintId = flatX ? `${hintId}w` : undefined;
+  const heightHintId = flatY ? `${hintId}h` : undefined;
   const set = (patch: Partial<EllipseMask>): void => {
     const next = { ...mask, ...patch };
     if (!(next.width > 0 && next.height > 0 && isFiniteMask(next))) return;
@@ -38,11 +51,27 @@ const EllipseFields = ({ surface, mask, dispatch }: FieldProps & { mask: Ellipse
   };
   return (
     <>
+      <FlatHint id={widthHintId} text={t.flatWidthHint(['X', 'W'])} />
+      <FlatHint id={heightHintId} text={t.flatHeightHint(['Y', 'H'])} />
       <div role="group" aria-label={t.maskEllipse} className={gridCls}>
-        <NumberField labelPlacement="side" label="X" value={px.x} onCommit={(x) => set({ x: x / bounds.width })} isDisabled={flatX} />
-        <NumberField labelPlacement="side" label="Y" value={px.y} onCommit={(y) => set({ y: y / bounds.height })} isDisabled={flatY} />
-        <NumberField labelPlacement="side" label="W" value={px.width} onCommit={(width) => set({ width: width / bounds.width })} isDisabled={flatX} aria-describedby={rangeId} />
-        <NumberField labelPlacement="side" label="H" value={px.height} onCommit={(height) => set({ height: height / bounds.height })} isDisabled={flatY} aria-describedby={rangeId} />
+        <NumberField labelPlacement="side" label="X" value={px.x} onCommit={(x) => set({ x: x / bounds.width })} isDisabled={flatX} aria-describedby={widthHintId} />
+        <NumberField labelPlacement="side" label="Y" value={px.y} onCommit={(y) => set({ y: y / bounds.height })} isDisabled={flatY} aria-describedby={heightHintId} />
+        <NumberField
+          labelPlacement="side"
+          label="W"
+          value={px.width}
+          onCommit={(width) => set({ width: width / bounds.width })}
+          isDisabled={flatX}
+          aria-describedby={describedBy(widthHintId, rangeId)}
+        />
+        <NumberField
+          labelPlacement="side"
+          label="H"
+          value={px.height}
+          onCommit={(height) => set({ height: height / bounds.height })}
+          isDisabled={flatY}
+          aria-describedby={describedBy(heightHintId, rangeId)}
+        />
       </div>
       <p id={rangeId} className={rangesCls}>
         {t.fieldRangeAbove(['W', 'H'], 0)}
@@ -53,21 +82,39 @@ const EllipseFields = ({ surface, mask, dispatch }: FieldProps & { mask: Ellipse
 
 const VertexFields = ({ surface, mask, index, dispatch }: FieldProps & { mask: PolygonMask; index: number }) => {
   const t = useT();
-  const headingId = useId();
+  const hintId = useId();
   const bounds = boundsOf(surface);
+  const widthHintId = bounds.width === 0 ? `${hintId}w` : undefined;
+  const heightHintId = bounds.height === 0 ? `${hintId}h` : undefined;
   const unit = mask.points[index];
   if (unit === undefined) return null;
   const point = [unit[0] * bounds.width, unit[1] * bounds.height] as const;
   const set = (to: readonly [number, number]): void => dispatch({ type: 'setMask', surfaceId: surface.id, mask: moveVertex(mask, index, to) });
   return (
     <>
-      <h3 id={headingId} className={headingCls}>
-        {t.maskVertexHeading(index + 1)}
-      </h3>
-      <div role="group" aria-labelledby={headingId} className={gridCls}>
-        <NumberField labelPlacement="side" label="X" value={point[0]} onCommit={(x) => set([x / bounds.width, unit[1]])} isDisabled={bounds.width === 0} />
-        <NumberField labelPlacement="side" label="Y" value={point[1]} onCommit={(y) => set([unit[0], y / bounds.height])} isDisabled={bounds.height === 0} />
+      <FlatHint id={widthHintId} text={t.flatWidthHint(['X'])} />
+      <FlatHint id={heightHintId} text={t.flatHeightHint(['Y'])} />
+      <div role="group" aria-label={t.maskVertexHeading(index + 1)} className={gridCls}>
+        <NumberField labelPlacement="side" label="X" value={point[0]} onCommit={(x) => set([x / bounds.width, unit[1]])} isDisabled={bounds.width === 0} aria-describedby={widthHintId} />
+        <NumberField labelPlacement="side" label="Y" value={point[1]} onCommit={(y) => set([unit[0], y / bounds.height])} isDisabled={bounds.height === 0} aria-describedby={heightHintId} />
       </div>
+    </>
+  );
+};
+
+const PolygonValues = ({ surface, mask, vertex, dispatch }: FieldProps & { mask: PolygonMask; vertex: number | null }) => {
+  const t = useT();
+  return (
+    <>
+      <SelectField
+        label={t.maskVertexLabel}
+        labelPlacement="side"
+        placeholder={t.maskVertexPlaceholder}
+        options={mask.points.map((_, i) => ({ id: String(i), label: t.maskVertexHeading(i + 1) }))}
+        selectedKey={vertex === null ? null : String(vertex)}
+        onChange={(id) => dispatch({ type: 'selectVertex', index: Number(id) })}
+      />
+      {vertex === null ? null : <VertexFields key={vertex} surface={surface} mask={mask} index={vertex} dispatch={dispatch} />}
     </>
   );
 };
@@ -75,8 +122,7 @@ const VertexFields = ({ surface, mask, index, dispatch }: FieldProps & { mask: P
 const ShapeValues = ({ surface, shapeEdit, dispatch }: FieldProps & { shapeEdit: ShapeEdit | null }) => {
   const mask = surface.mask;
   if (mask?.type === 'ellipse') return <EllipseFields surface={surface} mask={mask} dispatch={dispatch} />;
-  const vertex = shapeEdit?.surfaceId === surface.id ? shapeEdit.vertex : null;
-  if (mask?.type === 'polygon' && vertex !== null) return <VertexFields key={vertex} surface={surface} mask={mask} index={vertex} dispatch={dispatch} />;
+  if (mask?.type === 'polygon' && shapeEdit?.surfaceId === surface.id) return <PolygonValues surface={surface} mask={mask} vertex={shapeEdit.vertex} dispatch={dispatch} />;
   return null;
 };
 

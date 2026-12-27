@@ -4,7 +4,7 @@ import { SelectField } from '@naporin0624/ui/select-field';
 import { TextField } from '@naporin0624/ui/text-field';
 import { withCrop, type CropKey } from '../../editor/crop';
 import type { UiAction } from '../../editor/reducer';
-import type { CornerIndex, Selection, ShapeEdit } from '../../editor/state';
+import type { Selection, ShapeEdit } from '../../editor/state';
 import { boundsOf, type Bounds } from '../../geometry/rect';
 import type { Group, Mapping, Surface } from '../../model/mapping';
 import type { Messages } from '../../i18n/messages';
@@ -13,6 +13,7 @@ import { countSurfacesBySource } from '../../model/source-usage';
 import { isLaidOut } from '../../editor/items';
 import { bulkTargets, isBulkSelection } from '../../editor/bulk-source';
 import { BulkSourceFields } from '../bulk-source-fields';
+import { CornerFields } from '../corner-fields';
 import { GroupInspector } from '../group-inspector';
 import { MaskFields } from '../mask-fields';
 import { rangesCls } from '../styles.css';
@@ -41,24 +42,6 @@ type SurfaceProps = {
 };
 
 type FieldProps = { surface: Surface; dispatch: Dispatch<UiAction> };
-
-const CornerFields = ({ surface, index, dispatch }: FieldProps & { index: CornerIndex }) => {
-  const t = useT();
-  const headingId = useId();
-  const [cx, cy] = surface.corners[index];
-  const set = (to: readonly [number, number]): void => dispatch({ type: 'setCorner', surfaceId: surface.id, index, to });
-  return (
-    <>
-      <h3 id={headingId} className={headingCls}>
-        {t.cornerHeading(index + 1)}
-      </h3>
-      <div role="group" aria-labelledby={headingId} className={gridCls}>
-        <NumberField labelPlacement="side" label="X" value={cx} onCommit={(x) => set([x, cy])} />
-        <NumberField labelPlacement="side" label="Y" value={cy} onCommit={(y) => set([cx, y])} />
-      </div>
-    </>
-  );
-};
 
 const BoundsFields = ({ surface, laidOut, hintId, dispatch }: FieldProps & { laidOut: boolean; hintId: string }) => {
   const t = useT();
@@ -127,7 +110,6 @@ const SurfaceFields = ({ surface, laidOut, selection, shapeEdit, inputs, counts,
   const t = useT();
   const id = surface.id;
   const hintId = useId();
-  const corner = selection.corner?.surfaceId === id ? selection.corner : null;
   const options = inputs.includes(surface.source) || surface.source === '' ? inputs : [surface.source, ...inputs];
   return (
     <>
@@ -142,7 +124,7 @@ const SurfaceFields = ({ surface, laidOut, selection, shapeEdit, inputs, counts,
           if (source !== surface.source) dispatch({ type: 'patchSurface', surfaceId: id, patch: { source } });
         }}
       />
-      {corner === null ? null : <CornerFields key={corner.index} surface={surface} index={corner.index} dispatch={dispatch} />}
+      <CornerFields surface={surface} selection={selection} shapeEdit={shapeEdit} dispatch={dispatch} />
       {laidOut ? (
         <div id={hintId} className={hintCls}>
           {t.laidOutHint}

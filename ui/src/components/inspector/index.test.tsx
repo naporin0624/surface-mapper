@@ -44,7 +44,7 @@ describe('Inspector headings', () => {
   });
   it('puts every field group of a surface under the panel heading', () => {
     mount({ surfaceIds: ['a'], corner: { surfaceId: 'a', index: 0 } });
-    expect(outline()).toEqual(['H2 プロパティ', 'H3 角 1', 'H3 位置とサイズ', 'H3 切り抜き']);
+    expect(outline()).toEqual(['H2 プロパティ', 'H3 位置とサイズ', 'H3 切り抜き']);
   });
   it('skips no level in bulk source editing', () => {
     mount({ surfaceIds: ['b'], groupIds: ['g-1'] });
@@ -85,9 +85,7 @@ describe('Inspector', () => {
   });
   it('keeps the corner fields editable', () => {
     mount({ surfaceIds: ['a'], corner: { surfaceId: 'a', index: 0 } });
-    const corner = screen.getByText('角 1').nextElementSibling;
-    if (corner === null) throw new Error('no corner grid');
-    expect((within(corner as HTMLElement).getByLabelText('X') as HTMLInputElement).disabled).toBe(false);
+    expect((within(screen.getByRole('group', { name: '左上の角' })).getByLabelText('X') as HTMLInputElement).disabled).toBe(false);
   });
   it('leaves a root-level surface fully editable without the hint', () => {
     mount({ surfaceIds: ['b'] });
@@ -120,13 +118,13 @@ describe('Inspector corner picked while typing', () => {
   it('drops the draft instead of sending it to the other corner', () => {
     const dispatch = vi.fn();
     const at = (index: 0 | 1) => <Inspector mapping={mapping} selection={{ surfaceIds: ['b'], groupIds: [], corner: { surfaceId: 'b', index } }} shapeEdit={null} inputs={[]} dispatch={dispatch} />;
-    const x = (heading: string) => within(screen.getByText(heading).nextElementSibling as HTMLElement).getByLabelText<HTMLInputElement>('X');
+    const x = (name: string) => within(screen.getByRole('group', { name })).getByLabelText<HTMLInputElement>('X');
     const { rerender } = render(at(0));
-    fireEvent.change(x('角 1'), { target: { value: '777' } });
+    fireEvent.change(x('左上の角'), { target: { value: '777' } });
     rerender(at(1));
-    fireEvent.blur(x('角 2'));
+    fireEvent.blur(x('右上の角'));
     expect(dispatch).not.toHaveBeenCalled();
-    expect(x('角 2').value).not.toBe('777');
+    expect(x('右上の角').value).not.toBe('777');
   });
 });
 

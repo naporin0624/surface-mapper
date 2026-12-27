@@ -1,10 +1,17 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { Provider } from 'jotai';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import userEvent from '@testing-library/user-event';
+import { useReducer } from 'react';
 import { initialMask } from '../../editor/mask-edit';
-import type { ShapeEdit } from '../../editor/state';
-import { surf } from '../../geometry/fixtures';
+import { reducer, type UiAction } from '../../editor/reducer';
+import { initialEditorState, type ShapeEdit } from '../../editor/state';
+import { mapOf, surf } from '../../geometry/fixtures';
+import { jaNaming } from '../../test/naming';
 import type { Mask, Surface } from '../../model/mapping';
+import { Stage } from '../stage';
+import type { ObsClient } from '../../obs/client';
 import { MaskFields } from '.';
 
 afterEach(cleanup);
@@ -70,10 +77,6 @@ describe('MaskFields fields', () => {
     mount(polygon, { surfaceId: 'a', vertex: 1 });
     expect(within(screen.getByRole('group', { name: '頂点 2' })).getByLabelText('X')).toBeTruthy();
   });
-  it('heads the vertex fields at the level of the other field groups', () => {
-    mount(polygon, { surfaceId: 'a', vertex: 1 });
-    expect(screen.getByRole('heading', { level: 3, name: '頂点 2' })).toBeTruthy();
-  });
   it('ignores shape edit state of another surface', () => {
     mount(polygon, { surfaceId: 'other', vertex: 1 });
     expect(screen.queryByText('頂点 2')).toBeNull();
@@ -81,12 +84,12 @@ describe('MaskFields fields', () => {
   });
   it('shows vertex fields only for a selected polygon vertex', () => {
     mount(polygon, { surfaceId: 'a', vertex: 1 });
-    expect(screen.getByText('頂点 2')).toBeTruthy();
+    expect(screen.getByRole('group', { name: '頂点 2' })).toBeTruthy();
     expect((screen.getByLabelText('X') as HTMLInputElement).value).toBe('500');
   });
   it('hides vertex fields without a selected vertex', () => {
     mount(polygon, { surfaceId: 'a', vertex: null });
-    expect(screen.queryByText('頂点 1')).toBeNull();
+    expect(screen.queryByRole('group', { name: '頂点 1' })).toBeNull();
   });
   it('commits a vertex coordinate as a unit value', () => {
     const dispatch = mount(polygon, { surfaceId: 'a', vertex: 0 });
@@ -200,5 +203,110 @@ describe('MaskFields on a flat surface', () => {
   it('disables only the ellipse Y and H at height 0', () => {
     mountSized(ellipse, 500, 0, null);
     expect(['X', 'W', 'Y', 'H'].map(disabled)).toEqual([false, false, true, true]);
+  });
+});
+
+const Editor = () => {
+  const initial = { ...initialEditorState(mapOf(withMask(polygon))), selection: { surfaceIds: ['a'], groupIds: [], corner: null }, shapeEdit: { surfaceId: 'a', vertex: null } };
+  const [state, send] = useReducer(reducer, initial);
+  const dispatch = (a: UiAction): void => send(a.type === 'addSurface' || a.type === 'duplicateSelected' || a.type === 'group' ? { ...a, naming: jaNaming } : a);
+  const surface = state.mapping.surfaces[0];
+  return (
+    <Provider>
+      <Stage state={state} dispatch={dispatch} client={{} as ObsClient} online={false} />
+      {surface === undefined ? null : <MaskFields surface={surface} shapeEdit={state.shapeEdit} dispatch={dispatch} />}
+    </Provider>
+  );
+};
+
+describe('MaskFields vertex picker', () => {
+  beforeEach(() => {
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        observe = vi.fn();
+        unobserve = vi.fn();
+        disconnect = vi.fn();
+      },
+    );
+  });
+
+  const picker = (): HTMLElement => screen.getByRole('button', { name: /頂点/ });
+  const vertexHandles = (): number => document.querySelectorAll('[data-vertex]').length;
+
+  const choose = async (name: string) => {
+    const user = userEvent.setup();
+    render(<Editor />);
+    picker().focus();
+    await user.keyboard('{Enter}');
+    expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual(['頂点 1', '頂点 2', '頂点 3', '頂点 4']);
+    await user.click(screen.getByRole('option', { name }));
+    return user;
+  };
+
+  it('shows the chosen vertex and keeps the focus on the picker', async () => {
+    await choose('頂点 3');
+    expect(within(screen.getByRole('group', { name: '頂点 3' })).getByLabelText<HTMLInputElement>('X').value).toBe('500');
+    await waitFor(() => expect(document.activeElement).toBe(picker()));
+  });
+
+  it('lets Delete on the stage remove the chosen vertex', async () => {
+    const user = await choose('頂点 3');
+    screen.getByRole('application').focus();
+    await user.keyboard('{Delete}');
+    expect(vertexHandles()).toBe(3);
+    expect(screen.queryByRole('group', { name: '頂点 3' })).toBeNull();
+    expect(picker().textContent).toContain('頂点を選択');
+  });
+
+  it('asks to choose while no vertex is chosen', () => {
+    render(<Editor />);
+    expect(picker().textContent).toContain('頂点を選択');
+  });
+
+  it.each([
+    ['outside the shape edit', polygon, null],
+    ['for an ellipse', ellipse, { surfaceId: 'a', vertex: null }],
+  ])('is absent %s', (_name, mask, shapeEdit) => {
+    mount(mask, shapeEdit);
+    expect(screen.queryByRole('button', { name: /頂点/ })).toBeNull();
+  });
+});
+
+describe('MaskFields flat surface', () => {
+  const flat = (width: number, height: number, mask: Mask, shapeEdit: ShapeEdit | null = null) => {
+    render(<MaskFields surface={{ ...surf('a', 0, 0, width, height), mask }} shapeEdit={shapeEdit} dispatch={vi.fn()} />);
+  };
+  const describedBy = (label: string): string =>
+    (screen.getByLabelText(label).getAttribute('aria-describedby') ?? '')
+      .split(' ')
+      .map((id) => document.getElementById(id)?.textContent ?? '')
+      .join(' / ');
+
+  it('tells why X and W are disabled while the width is 0', () => {
+    flat(0, 500, ellipse);
+    expect(describedBy('X')).toBe('幅が 0 の間は X と W を変えられません');
+    expect(describedBy('W')).toContain('幅が 0 の間は X と W を変えられません');
+    expect(describedBy('W')).toContain('W・H: 0 より大きい値');
+    expect(describedBy('Y')).toBe('');
+  });
+  it('tells why Y and H are disabled while the height is 0', () => {
+    flat(500, 0, ellipse);
+    expect(describedBy('Y')).toBe('高さが 0 の間は Y と H を変えられません');
+    expect(describedBy('H')).toContain('高さが 0 の間は Y と H を変えられません');
+    expect(describedBy('X')).toBe('');
+  });
+  it('names only the vertex field that is disabled', () => {
+    flat(0, 500, polygon, { surfaceId: 'a', vertex: 0 });
+    expect(describedBy('X')).toBe('幅が 0 の間は X を変えられません');
+    expect(describedBy('Y')).toBe('');
+  });
+  it('names only Y for a vertex while the height is 0', () => {
+    flat(500, 0, polygon, { surfaceId: 'a', vertex: 0 });
+    expect(describedBy('Y')).toBe('高さが 0 の間は Y を変えられません');
+  });
+  it('shows no hint for a surface with both sides', () => {
+    flat(500, 500, ellipse);
+    expect(screen.queryByText(/が 0 の間は/)).toBeNull();
   });
 });
