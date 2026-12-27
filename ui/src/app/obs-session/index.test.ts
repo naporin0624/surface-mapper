@@ -730,6 +730,38 @@ describe('createObsSession', () => {
       expect(vi.getTimerCount()).toBe(0);
     });
 
+    it('replaces the pending retry when a manual reload fails too', async () => {
+      const made = await refused();
+      await settle(100);
+      await made.session.reloadSources();
+      expect(vi.getTimerCount()).toBe(1);
+      await settle(499);
+      expect(requests(made)).toBe(2);
+      await settle(1);
+      expect(requests(made)).toBe(3);
+    });
+
+    it('retries again on a reconnect that follows a collection change', async () => {
+      const made = await refused();
+      made.session.collectionChanging();
+      made.session.collectionChanged();
+      recover(made);
+      await made.session.reloadSources();
+      made.f.listMappingSources.mockResolvedValue(failed);
+      made.f.close(1006);
+      await settle(500);
+      expect(made.session.getState().paused).toBe(true);
+      await settle(500);
+      expect(requests(made)).toBe(4);
+    });
+
+    it('schedules no retry for a reload pressed while disconnected', async () => {
+      const made = await refused();
+      made.session.disconnect();
+      await made.session.reloadSources();
+      expect(vi.getTimerCount()).toBe(0);
+    });
+
     it('does not retry a failure after a collection change', async () => {
       const made = await refused();
       made.session.collectionChanging();
