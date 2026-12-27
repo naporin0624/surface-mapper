@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { groupOf } from '../../geometry/fixtures';
+import { MAX_SPACING } from '../../model/validate-tree';
 import { GroupInspector } from '.';
 
 afterEach(cleanup);
@@ -97,5 +98,13 @@ describe('GroupInspector field edge cases', () => {
     fireEvent.change(gap, { target: { value: '5000' } });
     fireEvent.blur(gap);
     expect([gap.value, (screen.getByLabelText('余白') as HTMLInputElement).value]).toEqual(['4096', '4096']);
+  });
+});
+
+describe('GroupInspector ranges', () => {
+  it.each(['間隔', '余白'])('ties the visible range to %s', (name) => {
+    setup();
+    const range = screen.getByText(`間隔・余白: 0〜${String(MAX_SPACING)}`);
+    expect(screen.getByRole('spinbutton', { name }).getAttribute('aria-describedby')).toBe(range.id);
   });
 });

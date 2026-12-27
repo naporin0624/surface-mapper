@@ -1,4 +1,4 @@
-import type { Dispatch } from 'react';
+import { useId, type Dispatch } from 'react';
 import { ButtonGroup, type ButtonGroupOption } from '@naporin0624/ui/button-group';
 import { FieldRow } from '@naporin0624/ui/field-row';
 import { NumberField } from '@naporin0624/ui/number-field';
@@ -7,8 +7,9 @@ import type { UiAction } from '../../editor/reducer';
 import type { Direction, Group, GroupLayout, LayoutAlign } from '../../model/mapping';
 import type { Messages } from '../../i18n/messages';
 import { useT } from '../../i18n/use-t';
+import { MAX_SPACING } from '../../model/validate-tree';
 import { headingCls } from '../inspector/styles.css';
-import { fitCls } from '../styles.css';
+import { fitCls, rangesCls } from '../styles.css';
 import { groupCls, rowCls } from './styles.css';
 
 const directionsOf = (t: Messages): readonly ButtonGroupOption<Direction>[] => [
@@ -29,6 +30,7 @@ type Props = { group: Group; dispatch: Dispatch<UiAction> };
 /** Name and Auto Layout settings of the single selected group. */
 export const GroupInspector = ({ group, dispatch }: Props) => {
   const t = useT();
+  const rangeId = useId();
   const patch = (p: GroupPatch): void => dispatch({ type: 'patchGroup', groupId: group.id, patch: p });
   const layout = (l: Partial<GroupLayout>): void => patch({ layout: { ...group.layout, ...l } });
   return (
@@ -62,9 +64,12 @@ export const GroupInspector = ({ group, dispatch }: Props) => {
         </div>
       </FieldRow>
       <div className={rowCls}>
-        <NumberField labelPlacement="side" label={t.groupGap} value={group.layout.gap} onCommit={(gap) => layout({ gap })} />
-        <NumberField labelPlacement="side" label={t.groupPadding} value={group.layout.padding} onCommit={(padding) => layout({ padding })} />
+        <NumberField labelPlacement="side" label={t.groupGap} value={group.layout.gap} onCommit={(gap) => layout({ gap })} aria-describedby={rangeId} />
+        <NumberField labelPlacement="side" label={t.groupPadding} value={group.layout.padding} onCommit={(padding) => layout({ padding })} aria-describedby={rangeId} />
       </div>
+      <p id={rangeId} className={rangesCls}>
+        {t.fieldRange([t.groupGap, t.groupPadding], 0, MAX_SPACING)}
+      </p>
     </div>
   );
 };

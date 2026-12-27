@@ -1,4 +1,4 @@
-import { fitCls } from '../styles.css';
+import { fitCls, rangesCls } from '../styles.css';
 import { useId, type Dispatch } from 'react';
 import { Button } from '@naporin0624/ui/button';
 import { ButtonGroup, type ButtonGroupOption } from '@naporin0624/ui/button-group';
@@ -26,6 +26,7 @@ const kindsOf = (t: Messages): readonly ButtonGroupOption<MaskKind>[] => [
 const EllipseFields = ({ surface, mask, dispatch }: FieldProps & { mask: EllipseMask }) => {
   const t = useT();
   const bounds = boundsOf(surface);
+  const rangeId = useId();
   const px = maskToPx(mask, bounds) as EllipseMask;
   const set = (patch: Partial<EllipseMask>): void => {
     const next = { ...mask, ...patch };
@@ -33,12 +34,17 @@ const EllipseFields = ({ surface, mask, dispatch }: FieldProps & { mask: Ellipse
     dispatch({ type: 'setMask', surfaceId: surface.id, mask: next });
   };
   return (
-    <div role="group" aria-label={t.maskEllipse} className={gridCls}>
-      <NumberField labelPlacement="side" label="X" value={px.x} onCommit={(x) => set({ x: x / bounds.width })} />
-      <NumberField labelPlacement="side" label="Y" value={px.y} onCommit={(y) => set({ y: y / bounds.height })} />
-      <NumberField labelPlacement="side" label="W" value={px.width} onCommit={(width) => set({ width: width / bounds.width })} />
-      <NumberField labelPlacement="side" label="H" value={px.height} onCommit={(height) => set({ height: height / bounds.height })} />
-    </div>
+    <>
+      <div role="group" aria-label={t.maskEllipse} className={gridCls}>
+        <NumberField labelPlacement="side" label="X" value={px.x} onCommit={(x) => set({ x: x / bounds.width })} />
+        <NumberField labelPlacement="side" label="Y" value={px.y} onCommit={(y) => set({ y: y / bounds.height })} />
+        <NumberField labelPlacement="side" label="W" value={px.width} onCommit={(width) => set({ width: width / bounds.width })} aria-describedby={rangeId} />
+        <NumberField labelPlacement="side" label="H" value={px.height} onCommit={(height) => set({ height: height / bounds.height })} aria-describedby={rangeId} />
+      </div>
+      <p id={rangeId} className={rangesCls}>
+        {t.fieldRangeAbove(['W', 'H'], 0)}
+      </p>
+    </>
   );
 };
 

@@ -212,3 +212,31 @@ describe('TilePopover focus', () => {
     await waitFor(() => expect(document.activeElement).toBe(trigger()));
   });
 });
+
+describe('TilePopover ranges', () => {
+  const field = (name: string, description: string) => screen.getByRole('spinbutton', { name, description });
+
+  it('ties a visible range to each field', async () => {
+    const { dialog } = await open(3);
+    expect(field('列', '列: 1〜1000 の整数')).toBeTruthy();
+    expect(field('行', '行: 1〜333 の整数')).toBeTruthy();
+    expect(field('間隔(px)', '間隔(px): 0 以上')).toBeTruthy();
+    expect(within(dialog).getByText('列: 1〜1000 の整数')).toBeTruthy();
+  });
+  it('follows the other count', async () => {
+    const { user } = await open(3);
+    await retype(user, '行', '10');
+    expect(field('列', '列: 1〜100 の整数')).toBeTruthy();
+  });
+  it('tells which count to lower first when the other leaves room for only one', async () => {
+    const { user } = await open(501);
+    expect(field('行', '行: 1 のみ（増やすには列を減らす）')).toBeTruthy();
+    await retype(user, '列', '1');
+    await retype(user, '行', '501');
+    expect(field('列', '列: 1 のみ（増やすには行を減らす）')).toBeTruthy();
+  });
+  it('ties the spacing limit to the gap of a group', async () => {
+    await openGroup(2, 'row');
+    expect(field('間隔(px)', `間隔(px): 0〜${String(MAX_SPACING)}`)).toBeTruthy();
+  });
+});

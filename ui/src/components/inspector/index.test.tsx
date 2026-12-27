@@ -2,9 +2,10 @@
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { withCrop } from '../../editor/crop';
 import type { Selection } from '../../editor/state';
 import { gn, groupOf, mapOf, sn, surf } from '../../geometry/fixtures';
-import type { Mapping } from '../../model/mapping';
+import type { Mapping, Surface } from '../../model/mapping';
 import { Inspector } from '.';
 
 afterEach(cleanup);
@@ -123,5 +124,31 @@ describe('Inspector corner picked while typing', () => {
     fireEvent.blur(x('角 2'));
     expect(dispatch).not.toHaveBeenCalled();
     expect(x('角 2').value).not.toBe('777');
+  });
+});
+
+describe('Inspector crop range', () => {
+  const mountCrop = (crop: Surface['crop']) => {
+    render(<Inspector mapping={mapOf({ ...surf('a', 0, 0), crop })} selection={{ surfaceIds: ['a'], groupIds: [], corner: null }} shapeEdit={null} inputs={[]} dispatch={vi.fn()} />);
+    return within(screen.getByRole('group', { name: '切り抜き' }));
+  };
+  const full = { x: 0, y: 0, width: 1, height: 1 };
+
+  it('ties a visible range to every field', () => {
+    const fields = mountCrop(full);
+    expect(fields.getByRole('spinbutton', { name: 'X', description: 'X・Y: 0〜0.999' })).toBeTruthy();
+    expect(fields.getByRole('spinbutton', { name: 'Y', description: 'X・Y: 0〜0.999' })).toBeTruthy();
+    expect(fields.getByRole('spinbutton', { name: 'W', description: 'W: 0.001〜1' })).toBeTruthy();
+    expect(fields.getByRole('spinbutton', { name: 'H', description: 'H: 0.001〜1' })).toBeTruthy();
+    expect(screen.getByText('W: 0.001〜1')).toBeTruthy();
+  });
+  it('lowers the largest size by the position', () => {
+    const fields = mountCrop({ x: 0.3, y: 0.75, width: 0.5, height: 0.25 });
+    expect(fields.getByRole('spinbutton', { name: 'W', description: 'W: 0.001〜0.7' })).toBeTruthy();
+    expect(fields.getByRole('spinbutton', { name: 'H', description: 'H: 0.001〜0.25' })).toBeTruthy();
+  });
+  it('states the limits the crop is held to', () => {
+    const crop = { ...full, x: 0.3, width: 0.5 };
+    expect([withCrop(full, 'x', 2).x, withCrop(full, 'y', -1).y, withCrop(crop, 'width', 2).width, withCrop(full, 'height', 0).height]).toEqual([0.999, 0, 0.7, 0.001]);
   });
 });

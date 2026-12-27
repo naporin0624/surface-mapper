@@ -1,4 +1,4 @@
-import type { Dispatch, ReactNode } from 'react';
+import { useId, type Dispatch, type ReactNode } from 'react';
 import type { AlignMode } from '../../geometry/align';
 import type { UiAction } from '../../editor/reducer';
 import type { TileTarget } from '../../editor/tile-group';
@@ -25,8 +25,11 @@ import { NumberField } from '@naporin0624/ui/number-field';
 import { OverlayToggle } from '../overlay-toggle';
 import { TilePopover, type TileSubject } from '../tile-popover';
 import { ToolPopover, type ToolItem } from '../tool-popover';
-import { barCls, rowCls } from '../styles.css';
+import { barCls, rangesCls, rowCls } from '../styles.css';
 import { gridFieldCls, groupCls, separatorCls, toolbarCls } from './styles.css';
+
+/** The largest grid the editor and the plugin accept. */
+const GRID_MAX = 1024;
 
 type ActionRows = readonly (readonly ToolItem[])[];
 
@@ -117,10 +120,14 @@ type ViewRowProps = { dispatch: Dispatch<UiAction>; gridSize: number; overlayEna
 
 const ViewRow = ({ dispatch, gridSize, overlayEnabled, onToggleOverlay, overlayUnavailable, children }: ViewRowProps) => {
   const t = useT();
+  const rangeId = useId();
   return (
     <div className={rowCls}>
       <div className={gridFieldCls}>
-        <NumberField label={t.toolbarGrid} labelPlacement="side" labelIcon={<GridIcon />} value={gridSize} onCommit={(size) => dispatch({ type: 'setGrid', size })} />
+        <NumberField label={t.toolbarGrid} labelPlacement="side" labelIcon={<GridIcon />} value={gridSize} onCommit={(size) => dispatch({ type: 'setGrid', size })} aria-describedby={rangeId} />
+        <span id={rangeId} className={rangesCls}>
+          {t.toolbarGridRange(GRID_MAX)}
+        </span>
       </div>
       <OverlayToggle label={t.toolbarOverlay} isSelected={overlayEnabled} onPress={onToggleOverlay} unavailable={overlayUnavailable}>
         <OverlayIcon />
