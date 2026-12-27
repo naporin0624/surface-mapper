@@ -167,6 +167,7 @@ const NO_IMPORTS: Verdict = { copy: null, error: '' };
 
 const reconnect = async (p: Parts): Promise<void> => {
   p.state.setOnline(true);
+  p.overlay.reconnected();
   p.resync.update();
   p.overlay.sendSelection();
   // checked before anything is resent, or the plugin would no longer hold what the import left
