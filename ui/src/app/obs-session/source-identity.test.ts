@@ -31,6 +31,14 @@ describe('createSourceIdentity', () => {
     expect(identity.follow(seen({ Wall: 'u1', Map: 'u4', Other: 'u2' }))).toEqual(['Map']);
   });
 
+  it('notices a rename onto the name of another source, but not back onto its own', () => {
+    const identity = known();
+    expect(identity.rename('Map', 'Wall')).toBe(false);
+    expect(identity.rename('Wall', 'Map')).toBe(false);
+    expect(identity.rename('Other', 'Map')).toBe(true);
+    expect(identity.follow(seen({ Map: 'u2' }))).toEqual([]);
+  });
+
   it('starts over in another collection', () => {
     const identity = known();
     expect(identity.follow(seen({ Map: 'u9' }, { switched: true }))).toEqual([]);

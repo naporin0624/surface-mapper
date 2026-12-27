@@ -13,8 +13,10 @@ const reloadCatalog = (session: ObsSession) => (): void => {
 
 /** Unsent edits are resent and the selection loaded only now that the list agrees with the collection. */
 const resume = (session: ObsSession, sync: MappingSync, set: Setter, e: Extract<ObsSessionEvent, { type: 'listSettled' }>): void => {
-  if (session.getState().conn.kind !== 'open' || (sync.getState().online && !e.switched && !e.recreated)) return;
-  void sync.reconnect();
+  if (session.getState().conn.kind !== 'open') return;
+  const resuming = !sync.getState().online || e.switched;
+  if (resuming) void sync.reconnect();
+  if (!resuming && !e.recreated) return;
   set(activateUnopenedMappingAtom, e.reselected);
 };
 

@@ -155,15 +155,58 @@ describe('a Mapping recreated under the same name', () => {
     expect(notices()).toEqual([]);
   });
 
-  it('does not get the overlay switched off that this dock had turned on for the old one', async () => {
+  it('is not overwritten when another Mapping takes its name before the first list after the reconnect', async () => {
+    const { obs, world, sources, edit, reconnect, grid, sent, notices, discarded } = await opened();
+    obs.dropSocket();
+    edit(30);
+    delete sources['Map'];
+    obs.listMappingSources.mockResolvedValueOnce({ ok: false, error: 'not ready' });
+    await settle(600);
+    world.rename('Other', 'Map');
+    await reconnect();
+    expect(sent()).toEqual([]);
+    expect(sources['Map']?.grid.size).toBe(20);
+    expect(grid()).toBe(20);
+    expect(notices()).toContain(discarded);
+  });
+
+  it('is shown when another Mapping takes its name at once while connected', async () => {
+    const { world, sources, edit, grid, sent } = await opened();
+    delete sources['Map'];
+    world.rename('Other', 'Map');
+    await settle();
+    expect(grid()).toBe(20);
+    edit(50);
+    await settle(100);
+    expect(sent()).toEqual([['Map', 50]]);
+  });
+
+  it('does not disturb what another Mapping still waits for when replaced while connected', async () => {
+    const { obs, world, open, edit, grid, sent, notices } = await opened();
+    obs.setMapping.mockImplementationOnce(never);
+    edit(30);
+    await open('Other');
+    world.recreate('Other', mapping(77));
+    obs.changeInventory();
+    await settle(100);
+    expect(grid()).toBe(77);
+    expect(sent()).toEqual([['Map', 30]]);
+    expect(notices()).toEqual([]);
+  });
+
+  it.each([
+    ['is left alone after the Mapping was recreated', true, 0],
+    ['is switched off when it is still the same Mapping', false, 1],
+  ])('an overlay this dock had turned on %s', async (_case, recreated, switchOffs) => {
     const { obs, world, store, open, reconnect } = await opened();
     store.set(setOverlayAtom, true);
     obs.dropSocket();
-    world.recreate('Map', mapping(77));
+    if (recreated) world.recreate('Map', mapping(77));
+    obs.getMapping.mockImplementation(async (name) => ({ ok: true, mapping: mapping(77), overlayEnabled: name === 'Map' }));
     await reconnect();
-    obs.setOverlay.mockClear();
     await open('Other');
-    expect(obs.setOverlay).not.toHaveBeenCalledWith('Map', expect.objectContaining({ enabled: false }));
+    const off = obs.setOverlay.mock.calls.filter((args: unknown[]) => args[0] === 'Map' && JSON.stringify(args[1]).includes('"enabled":false'));
+    expect(off).toHaveLength(switchOffs);
   });
 });
 

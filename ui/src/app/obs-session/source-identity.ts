@@ -16,9 +16,13 @@ export const createSourceIdentity = () => {
       known = new Map([...before, ...(uuids ?? NONE)]);
       return [...before].flatMap(([name, uuid]) => (known.get(name) === uuid ? [] : [name]));
     },
-    rename: (from: string, to: string): void => {
+    /** True when the new name had stood for another source until now. */
+    rename: (from: string, to: string): boolean => {
       const uuid = known.get(from);
-      if (uuid !== undefined) known = new Map([...known, [to, uuid]]);
+      if (uuid === undefined) return false;
+      const taken = known.get(to);
+      known = new Map([...known, [to, uuid]]);
+      return taken !== undefined && taken !== uuid;
     },
   };
 };
