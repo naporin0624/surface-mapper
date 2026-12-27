@@ -181,7 +181,7 @@ describe('Mapping selection across scene collections', () => {
     obs.renameInput('Map', 'Wall');
     await settle(5000);
     expect(store.get(selectedSourceAtom)).toBe('Wall');
-    expect(storage.data.get('surface-mapper.sources')).toBe('{"A":"Wall"}');
+    expect(JSON.parse(storage.data.get('surface-mapper.sources') ?? '{}')).toEqual({ '["ws://127.0.0.1:4455","A"]': 'Wall' });
     expect(toasts()).toEqual([]);
   });
 });

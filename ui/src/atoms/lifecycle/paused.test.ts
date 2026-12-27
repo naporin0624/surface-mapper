@@ -128,7 +128,7 @@ describe('while paused', () => {
       made.obs.finishCollectionChange();
       await settle();
       expect(made.store.get(selectedSourceAtom)).toBe('Other');
-      expect(remembered(made)).toEqual({ A: 'Map', B: 'Other' });
+      expect(remembered(made)).toEqual({ A: 'Map', B: 'Map', '["ws://127.0.0.1:4455","B"]': 'Other' });
     });
 
     it('lets a later choice override a pick that no list has settled', async () => {
@@ -141,7 +141,7 @@ describe('while paused', () => {
       await made.store.set(reloadSourcesAtom);
       await settle();
       expect(made.store.get(selectedSourceAtom)).toBe('Third');
-      expect(remembered(made)).toEqual({ A: 'Third' });
+      expect(remembered(made)).toEqual({ '["ws://127.0.0.1:4455","A"]': 'Third' });
     });
 
     it('forgets a pick that the new collection does not list', async () => {
