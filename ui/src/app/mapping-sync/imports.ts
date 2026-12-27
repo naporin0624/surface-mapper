@@ -121,6 +121,18 @@ const createSettlement = ({ waiting, displaced, fail, onSettled }: SettlementDep
   return { accept, refuse, settle };
 };
 
+/** Numbers the writes to one source: an import sent again would overwrite whatever came after it. */
+const createWriteOrder = () => {
+  let newest = 0;
+  return {
+    next: (): number => {
+      newest = newest + 1;
+      return newest;
+    },
+    isNewest: (order: number): boolean => order === newest,
+  };
+};
+
 /** Direct writes to the plugin; each is settled by its answer or, when that was lost, by the check after a reconnect. */
 export const createImports = (d: ImportsDeps) => {
   const waiting = createWaitingList();
@@ -128,13 +140,13 @@ export const createImports = (d: ImportsDeps) => {
   const check = createCheck(d);
   const { accept, refuse, settle } = createSettlement({ ...d, waiting, displaced });
 
-  let order = 0;
+  const writes = createWriteOrder();
 
   const deliver = async (w: Waiting): Promise<void> => {
     const isWaiting = (): boolean => waiting.all().includes(w);
     const r = await d.source.ask(
       (name) => d.client.setMapping(name, w.mapping),
-      () => isWaiting() && d.state.online(),
+      () => isWaiting() && writes.isNewest(w.order) && d.state.online(),
     );
     if (!isWaiting()) return;
     if (r.ok) accept([w]);
@@ -143,8 +155,7 @@ export const createImports = (d: ImportsDeps) => {
   };
 
   const send = (mapping: Mapping, dropped: Mapping | null): Promise<boolean> => {
-    order = order + 1;
-    const mine = order;
+    const mine = writes.next();
     displaced.put(dropped, mine);
     return new Promise((resolve) => {
       const w = { order: mine, mapping, resolve };
@@ -167,6 +178,8 @@ export const createImports = (d: ImportsDeps) => {
 
   return {
     send,
+    /** Something newer was written: the imports still waiting must not be sent again. */
+    overtake: (): void => void writes.next(),
     lose,
     check: check.run,
     conclude,

@@ -80,6 +80,7 @@ const createDelivery = ({ session, source, state, onSent, onSettled, fail }: Del
     nextRequestId,
     onSent,
     onSettled,
+    onSubmit: () => imports.overtake(),
     onDrained,
     importing: () => imports.pending(),
     fail,
@@ -191,6 +192,7 @@ const close = (p: Parts): boolean => {
 
 /** Gives the unsent edit to the session that replaces this one and retires this one without sending. */
 const handOver = (p: Parts): Mapping | null => {
+  p.imports.overtake();
   p.imports.forgetDisplaced();
   const unsent = p.outbox.discard();
   p.outbox.dispose();

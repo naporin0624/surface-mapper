@@ -17,6 +17,7 @@ export type OutboxDeps = {
   nextRequestId: RequestIds;
   onSent: (requestId: string, json: string) => void;
   onSettled: () => void;
+  onSubmit: () => void;
   onDrained: () => void;
   /** Whether an import still waits for its answer and may give an edit back. */
   importing: () => boolean;
@@ -62,17 +63,17 @@ export const createOutbox = (d: OutboxDeps) => {
 
   const send = async (m: Mapping) => {
     const r = await writer.write(m);
-    if (state.unsent() === m) {
-      state.setUnsent(null);
-      d.onSettled();
-      finishDrain();
-    }
+    if (state.unsent() !== m) return r;
+    state.setUnsent(null);
+    d.onSettled();
+    finishDrain();
     return r;
   };
 
   const queue = createSendQueue({ send, onError: d.fail, intervalMs: d.intervalMs, now: d.now, setTimer: d.setTimer, clearTimer: d.clearTimer });
 
   const submit = (m: Mapping, dragging: boolean): void => {
+    d.onSubmit();
     state.setUnsent(m);
     queue.enqueue(m, { dragging });
   };

@@ -250,6 +250,63 @@ describe('the open Mapping is renamed', () => {
   });
 });
 
+/** 70 is imported into `Map`, which is renamed before the import is refused under the old name. */
+const importedThenRenamed = async () => {
+  const made = await opened();
+  const { store, world, holdAnswer } = made;
+  const answer = holdAnswer();
+  const outcome = store.set(importAtom, { source: 'Map', generation: store.get(loadGenerationAtom) }, mapping(70));
+  await settle();
+  world.rename('Map', 'Wall');
+  const refuse = async (): Promise<boolean> => {
+    answer.resolve(notFound);
+    await settle(RETRY_MS);
+    return outcome;
+  };
+  return { ...made, refuse };
+};
+
+describe('an import refused under the old name', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('fails instead of overwriting an edit made after it', async () => {
+    const { edit, editor, grid, sources, notices, refuse } = await importedThenRenamed();
+    edit(50);
+    await settle();
+    expect(await refuse()).toBe(false);
+    expect(sources['Wall']?.grid.size).toBe(50);
+    expect(grid()).toBe(50);
+    expect(editor()?.past).toHaveLength(1);
+    expect(notices()).toEqual([notFound.error]);
+  });
+
+  it('fails instead of overwriting a later import', async () => {
+    const { store, sources, grid, notices, refuse } = await importedThenRenamed();
+    await store.set(importAtom, { source: 'Wall', generation: store.get(loadGenerationAtom) }, mapping(80));
+    expect(await refuse()).toBe(false);
+    expect(sources['Wall']?.grid.size).toBe(80);
+    expect(grid()).toBe(80);
+    expect(notices()).toEqual([notFound.error]);
+  });
+
+  it('fails instead of overwriting an edit made after the Mapping was left and opened again', async () => {
+    const { open, edit, grid, sources, notices, refuse } = await importedThenRenamed();
+    await open('Other');
+    await open('Wall');
+    edit(50);
+    await settle();
+    expect(await refuse()).toBe(false);
+    expect(sources['Wall']?.grid.size).toBe(50);
+    expect(grid()).toBe(50);
+    expect(notices()).toEqual([notFound.error]);
+  });
+});
+
 describe('a Mapping left with an unanswered edit is renamed', () => {
   beforeEach(() => {
     vi.useFakeTimers();
