@@ -148,7 +148,7 @@ export const en: SiteMessages = {
             title: 'Fit the corners',
             items: [
               "Drag the handles at the face's corners onto the corners of the object you project on.",
-              `The selected corner's coordinates also appear as numbers in a field such as "${dock.cornerHeading(2)}" in the properties, where you can edit them.`,
+              `You can also choose a corner under "${dock.cornerLabel}" in the properties and edit its coordinates as numbers.`,
             ],
           },
         ],
