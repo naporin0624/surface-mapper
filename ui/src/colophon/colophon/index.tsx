@@ -220,6 +220,16 @@ const TileCases = () => (
   </>
 );
 
+const twistedSurface: Surface = {
+  ...surf('a', 0, 0, 500, 300),
+  corners: [
+    [600, 0],
+    [500, 0],
+    [500, 300],
+    [0, 300],
+  ],
+};
+
 const InspectorCases = () => (
   <>
     <Case title="GroupInspector / row">{sampleGroup === undefined ? null : <GroupInspector group={sampleGroup} dispatch={noop} />}</Case>
@@ -231,6 +241,9 @@ const InspectorCases = () => (
     </Case>
     <Case title="CornerFields / 右上を選択">
       <CornerFields surface={surf('a', 0, 0, 500, 300)} selection={{ surfaceIds: ['a'], groupIds: [], corner: { surfaceId: 'a', index: 1 } }} shapeEdit={null} dispatch={noop} />
+    </Case>
+    <Case title="CornerFields / 角の順番が入れ替わっている">
+      <CornerFields surface={twistedSurface} selection={{ surfaceIds: ['a'], groupIds: [], corner: { surfaceId: 'a', index: 0 } }} shapeEdit={null} dispatch={noop} />
     </Case>
     <Case title="BulkSourceFields / 混在">
       <BulkSourceFields targets={bulkMixed} inputs={bulkInputs} counts={bulkCounts} dispatch={noop} />

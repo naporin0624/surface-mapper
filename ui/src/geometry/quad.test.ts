@@ -70,4 +70,22 @@ describe('quadWarning', () => {
       ]),
     ).toBe('not_convex');
   });
+  it('a rectangle with two corners swapped is not_convex although its signed area is 0', () => {
+    expect(
+      quadWarning([
+        [100, 0],
+        [0, 0],
+        [100, 100],
+        [0, 100],
+      ]),
+    ).toBe('not_convex');
+    expect(
+      quadWarning([
+        [0, 0],
+        [100, 100],
+        [100, 0],
+        [0, 100],
+      ]),
+    ).toBe('not_convex');
+  });
 });
