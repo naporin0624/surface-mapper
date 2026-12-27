@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render } from '@testing-library/react';
 import { Provider } from 'jotai';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { initialEditorState } from '../../editor/state';
 import { gn, groupOf, mapOf, sn, surf } from '../../geometry/fixtures';
 import type { ObsClient } from '../../obs/client';
@@ -59,5 +59,39 @@ describe('Stage keys', () => {
     const dispatch = vi.fn();
     fireEvent.keyDown(renderStage(dispatch).getByRole('application'), { key: 'ArrowLeft' });
     expect(dispatch).toHaveBeenCalledWith({ type: 'nudge', dx: -1, dy: 0 });
+  });
+});
+
+const nextFrame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+
+const addControl = () => {
+  const control = document.body.appendChild(document.createElement('button'));
+  onTestFinished(() => control.remove());
+  return control;
+};
+
+describe('Stage focus on mount', () => {
+  it('takes focus when nothing else has it, so the arrow keys work at once', async () => {
+    const stage = renderStage().getByRole('application');
+    await nextFrame();
+    expect(document.activeElement).toBe(stage);
+  });
+
+  it('leaves focus on the control that already has it', async () => {
+    const control = addControl();
+    control.focus();
+    renderStage();
+    await nextFrame();
+    expect(document.activeElement).toBe(control);
+  });
+
+  it('leaves focus to a control that a closed popover gives it back to on the next frame', async () => {
+    const control = addControl();
+    requestAnimationFrame(() => {
+      if (document.activeElement === document.body) control.focus();
+    });
+    renderStage();
+    await nextFrame();
+    expect(document.activeElement).toBe(control);
   });
 });
