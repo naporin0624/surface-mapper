@@ -27,7 +27,7 @@ const mount = (mapping: Mapping, selection: Selection = emptySelection(), inputs
 describe('SurfaceList', () => {
   it('shows the layer tree under the レイヤー heading', () => {
     mount(withGroup());
-    expect(screen.getByText('レイヤー')).toBeTruthy();
+    expect(screen.getByRole('heading', { level: 2, name: 'レイヤー' })).toBeTruthy();
     expect(screen.getByRole('treegrid', { name: 'レイヤー' })).toBeTruthy();
   });
 

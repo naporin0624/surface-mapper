@@ -44,9 +44,9 @@ const CornerFields = ({ surface, index, dispatch }: FieldProps & { index: Corner
   const set = (to: readonly [number, number]): void => dispatch({ type: 'setCorner', surfaceId: surface.id, index, to });
   return (
     <>
-      <div id={headingId} className={headingCls}>
+      <h3 id={headingId} className={headingCls}>
         {t.cornerHeading(index + 1)}
-      </div>
+      </h3>
       <div role="group" aria-labelledby={headingId} className={gridCls}>
         <NumberField labelPlacement="side" label="X" value={cx} onCommit={(x) => set([x, cy])} />
         <NumberField labelPlacement="side" label="Y" value={cy} onCommit={(y) => set([cx, y])} />
@@ -62,9 +62,9 @@ const BoundsFields = ({ surface, laidOut, hintId, dispatch }: FieldProps & { lai
   const set = (patch: Partial<Bounds>): void => dispatch({ type: 'setBounds', surfaceId: surface.id, bounds: { ...bounds, ...patch } });
   return (
     <>
-      <div id={headingId} className={headingCls}>
+      <h3 id={headingId} className={headingCls}>
         {t.boundsHeading}
-      </div>
+      </h3>
       <div role="group" aria-labelledby={headingId} className={gridCls}>
         <NumberField labelPlacement="side" label="X" value={bounds.x} onCommit={(x) => set({ x })} isDisabled={laidOut} aria-describedby={laidOut ? hintId : undefined} />
         <NumberField labelPlacement="side" label="Y" value={bounds.y} onCommit={(y) => set({ y })} isDisabled={laidOut} aria-describedby={laidOut ? hintId : undefined} />
@@ -80,9 +80,9 @@ const CropFields = ({ surface, dispatch }: FieldProps) => {
   const headingId = useId();
   return (
     <>
-      <div id={headingId} className={headingCls}>
+      <h3 id={headingId} className={headingCls}>
         {t.cropHeading}
-      </div>
+      </h3>
       <div role="group" aria-labelledby={headingId} className={gridCls}>
         {CROP_FIELDS.map((f) => (
           <NumberField
@@ -160,7 +160,7 @@ export const Inspector = (props: Props) => {
   const t = useT();
   return (
     <section className={sectionCls}>
-      <div className={headingCls}>{t.inspectorHeading}</div>
+      <h2 className={headingCls}>{t.inspectorHeading}</h2>
       <InspectorBody {...props} />
     </section>
   );

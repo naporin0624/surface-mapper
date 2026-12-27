@@ -33,7 +33,7 @@ export const GroupInspector = ({ group, dispatch }: Props) => {
   const layout = (l: Partial<GroupLayout>): void => patch({ layout: { ...group.layout, ...l } });
   return (
     <div className={groupCls}>
-      <div className={headingCls}>{t.groupHeading}</div>
+      <h3 className={headingCls}>{t.groupHeading}</h3>
       <TextField labelPlacement="side" label={t.name} value={group.name} onCommit={(name) => patch({ name })} />
       <FieldRow label={t.groupDirection} labelPlacement="side" labelElement="span">
         <div className={fitCls}>
