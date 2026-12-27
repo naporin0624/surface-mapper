@@ -8,6 +8,7 @@ import { followCorner } from '../layout/follow-corner';
 import { layoutTree } from '../layout/layout-tree';
 import { groupItems, groupProblem, selectedItemIds, ungroupItems } from './grouping';
 import { freshId, idNumber } from './ids';
+import { inputRenamed } from './input-renamed';
 import { isLaidOut, movableItems, moveItem, tileableSurfaceIds } from './items';
 import type { Naming } from './naming';
 import { duplicateItems, removeItems } from './structure';
@@ -57,7 +58,9 @@ export type Action =
   /** `unsent`: a local edit still waits to be sent, and will overwrite what a foreign remote shows. */
   | { type: 'remote'; mapping: Mapping; requestId: string | null; unsent?: boolean }
   | { type: 'resynced'; mapping: Mapping }
-  | { type: 'staleEcho' };
+  | { type: 'staleEcho' }
+  /** The plugin has renamed the input in its own copy too. */
+  | { type: 'inputRenamed'; from: string; to: string };
 
 const HISTORY_LIMIT = 100;
 const GRID_MAX = 1024;
@@ -400,6 +403,7 @@ const handlers: Handlers = {
   },
   resynced: (s, a) => (s.dragging ? { ...s, pendingRemote: a.mapping } : reconciled(s, a.mapping)),
   staleEcho: (s) => ({ ...s, needsResync: true }),
+  inputRenamed: (s, a) => inputRenamed(s, a.from, a.to),
 };
 
 const handle = (s: EditorState, a: Action): EditorState => (handlers[a.type] as (s: EditorState, a: Action) => EditorState)(s, a);
