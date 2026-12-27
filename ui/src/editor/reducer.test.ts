@@ -1,6 +1,7 @@
 import { jaNaming } from '../test/naming';
 import { describe, expect, it } from 'vitest';
 import { gn, groupOf, mapOf, sn, surf } from '../geometry/fixtures';
+import { unitToQuad } from '../geometry/homography';
 import { boundsOf, type Bounds } from '../geometry/rect';
 import type { LayerNode, Mapping, Mask, Point, Surface } from '../model/mapping';
 import { validateTree } from '../model/validate-tree';
@@ -1216,5 +1217,95 @@ describe('non-finite mask', () => {
   it('dragMask still applies a finite mask', () => {
     const mask: Mask = { type: 'ellipse', x: -0.5, y: 0, width: 2, height: 1 };
     expect(run(start(), { type: 'dragStart' }, { type: 'dragMask', surfaceId: 'a', mask }).mapping.surfaces[0]?.mask).toEqual(mask);
+  });
+});
+
+const rect: Surface['corners'] = [
+  [0, 0],
+  [200, 0],
+  [200, 100],
+  [0, 100],
+];
+const trapezoid: Surface['corners'] = [
+  [50, 0],
+  [150, 0],
+  [200, 100],
+  [0, 100],
+];
+const quadMask: Mask = {
+  type: 'polygon',
+  points: [
+    [0.25, 0.25],
+    [0.75, 0.25],
+    [0.5, 0.75],
+  ],
+};
+const shaped = (corners: Surface['corners']): Surface => ({ ...surf('a', 0, 0), corners, mask: quadMask });
+const editing = (vertex: number | null, m: Mapping = mk(shaped(rect))) => run(initialEditorState(m), sel(['a']), { type: 'enterShapeEdit', surfaceId: 'a' }, { type: 'selectVertex', index: vertex });
+const surfaceA = (s: EditorState): Surface => s.mapping.surfaces.find((x) => x.id === 'a') as Surface;
+const unitPoints = (s: EditorState): readonly Point[] => {
+  const { mask } = surfaceA(s);
+  return mask?.type === 'polygon' ? mask.points : [];
+};
+const canvasPoint = (s: EditorState, i: number): Point => unitToQuad(surfaceA(s).corners, unitPoints(s)[i] as Point) as Point;
+const step: Action = { type: 'nudge', dx: 1, dy: 0 };
+const held: Action = { type: 'nudge', dx: 1, dy: 0, repeat: true };
+
+describe('nudging the chosen vertex', () => {
+  it.each([
+    ['rectangle', rect],
+    ['perspective quad', trapezoid],
+  ])('moves only that vertex by canvas px on a %s', (_, corners) => {
+    const before = editing(1, mk(shaped(corners)));
+    const after = run(before, { type: 'nudge', dx: 1, dy: -10 });
+    const [x, y] = canvasPoint(before, 1);
+    expect(canvasPoint(after, 1)[0]).toBeCloseTo(x + 1);
+    expect(canvasPoint(after, 1)[1]).toBeCloseTo(y - 10);
+    expect([unitPoints(after)[0], unitPoints(after)[2]]).toEqual([unitPoints(before)[0], unitPoints(before)[2]]);
+    expect(surfaceA(after).corners).toEqual(corners);
+    expect(after.shapeEdit).toEqual({ surfaceId: 'a', vertex: 1 });
+    expect(run(after, { type: 'undo' }).mapping).toEqual(before.mapping);
+  });
+  it('works on a surface laid out by its group', () => {
+    const grouped = { ...mk(shaped(rect), surf('b', 300, 0)), groups: [groupOf('g')], layers: [gn('g', sn('a'), sn('b'))] };
+    const before = editing(0, grouped);
+    const after = run(before, step);
+    expect(canvasPoint(after, 0)[0]).toBeCloseTo(canvasPoint(before, 0)[0] + 1);
+    expect(surfaceA(after).corners).toEqual(surfaceA(before).corners);
+  });
+  it('moves the surface while no vertex is chosen', () => {
+    const after = run(editing(null), step);
+    expect(surfaceA(after).corners[0]).toEqual([1, 0]);
+    expect(unitPoints(after)).toEqual(unitPoints(editing(null)));
+  });
+  it('changes nothing on a degenerate quad, not even the surface', () => {
+    const line: Surface['corners'] = [
+      [0, 0],
+      [10, 0],
+      [20, 0],
+      [30, 0],
+    ];
+    const before = editing(0, mk(shaped(line)));
+    const after = run(before, step, held);
+    expect(after.mapping).toEqual(before.mapping);
+    expect(after.past).toHaveLength(0);
+  });
+});
+
+describe('nudge history of a vertex', () => {
+  it('undoes a whole hold at once', () => {
+    const before = editing(0);
+    const s = run(before, step, held, held);
+    expect(canvasPoint(s, 0)[0]).toBeCloseTo(canvasPoint(before, 0)[0] + 3);
+    expect(s.past).toHaveLength(1);
+    expect(run(s, { type: 'undo' }).mapping).toEqual(before.mapping);
+  });
+  it('starts a new step after another vertex is chosen', () => {
+    const s = run(editing(0), step, held, { type: 'selectVertex', index: 1 }, held);
+    expect(s.past).toHaveLength(2);
+  });
+  it('starts a new step after the vertex is let go', () => {
+    const s = run(editing(null), step, { type: 'selectVertex', index: 0 }, held);
+    expect(s.past).toHaveLength(2);
   });
 });

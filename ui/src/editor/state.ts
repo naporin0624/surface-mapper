@@ -14,8 +14,8 @@ export type InFlightEntry = { requestId: string; json: string };
 /** Editor-only mode (never part of Mapping): which masked surface, and which vertex, is being edited. */
 export type ShapeEdit = { surfaceId: string; vertex: number | null };
 
-/** What the last nudge left behind; a key repeat extends its undo step only while both are still current. */
-export type NudgeRun = { mapping: Mapping; selection: Selection };
+/** What the last nudge left behind; a key repeat extends its undo step only while all of it is still current. */
+export type NudgeRun = { mapping: Mapping; selection: Selection; shapeEdit: ShapeEdit | null };
 
 export type EditorState = {
   mapping: Mapping;
