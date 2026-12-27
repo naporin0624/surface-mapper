@@ -95,10 +95,16 @@ describe('historyAction', () => {
     expect(historyAction(press('z', button, { metaKey: true, shiftKey: true }))).toBeNull();
   });
 
-  it('still maps Cmd+Z inside a non-modal popover dialog', () => {
+  it('ignores undo and redo anywhere while a popover dialog is open', () => {
     const popover = document.createElement('section');
     popover.setAttribute('role', 'dialog');
-    expect(historyAction(press('z', inside(popover, document.createElement('button')), { metaKey: true }))).toEqual({ type: 'undo' });
+    const button = inside(popover, document.createElement('button'));
+    [button, document.body].forEach((target) => {
+      expect(historyAction(press('z', target, { metaKey: true }))).toBeNull();
+      expect(historyAction(press('z', target, { ctrlKey: true, shiftKey: true }))).toBeNull();
+    });
+    popover.remove();
+    expect(historyAction(press('z', document.body, { metaKey: true }))).toEqual({ type: 'undo' });
   });
 
   it('maps Cmd/Ctrl+Z to undo and Cmd/Ctrl+Shift+Z to redo outside text entry', () => {
