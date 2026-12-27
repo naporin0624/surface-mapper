@@ -46,6 +46,7 @@ const createChangeClock = ({ setTimer, clearTimer }: Pick<ChangeGateDeps, 'setTi
 /** What holds the lists back: a scene collection change under way, or a lost connection. */
 export const createChangeGate = ({ store, events, catalog, selection, setTimer, clearTimer }: ChangeGateDeps) => {
   const clock = createChangeClock({ setTimer, clearTimer });
+  let changedSinceConnect = false;
 
   const pause = (): void => {
     store.patch({ paused: true });
@@ -53,19 +54,24 @@ export const createChangeGate = ({ store, events, catalog, selection, setTimer, 
   };
 
   return {
+    /** Whether the pause is only a reconnect's: what it holds back may still belong to the collection. */
+    rejoining: (): boolean => store.get().paused && store.get().conn.kind === 'open' && !changedSinceConnect,
     start: (): void => {
+      changedSinceConnect = true;
       clock.begin();
       selection.announceSwitch();
       catalog.invalidate();
       pause();
     },
     finish: (): void => {
+      changedSinceConnect = true;
       clock.end();
       selection.announceSwitch();
       pause();
     },
     /** The next connection starts clean; answers from this one are stale. */
     disconnected: (): void => {
+      changedSinceConnect = false;
       clock.end();
       catalog.invalidate();
       selection.interrupt();

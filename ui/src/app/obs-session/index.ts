@@ -76,11 +76,18 @@ const wireParts = ({ connection, storage, setTimer, clearTimer }: ObsSessionDeps
   const selection = createSelection({ storage, store, events });
   const catalog = createCatalog({
     client: () => connection.client,
+    retries: () => gate.rejoining(),
     onSources: selection.applyList,
+    onRetrying: (error) => {
+      const { sources } = store.patch({ sourcesError: error });
+      events.emit({ type: 'sourcesChanged', sources, error });
+    },
     onInputs: (inputs) => {
       store.patch({ inputs });
       events.emit({ type: 'inputsChanged', inputs });
     },
+    setTimer,
+    clearTimer,
   });
   const gate = createChangeGate({ store, events, catalog, selection, setTimer, clearTimer });
   const driver = createConnDriver({
@@ -106,6 +113,7 @@ const restoreSettings = (storage: Storage, store: Store<ObsSessionState>): void 
  * Construction does nothing and getState() returns defaults until start() restores the stored settings and connects.
  * connect(settings) persists them and reconnects; both retry with backoff until disconnect()/dispose().
  * Source and input lists load only via reloadSources()/reloadInputs(); a source is selected only from a list or by the user.
+ * After a reconnect, reloadSources() retries a failed list a few times before the failure ends the pause.
  */
 export const createObsSession = ({ connection, storage, setTimer, clearTimer }: ObsSessionDeps) => {
   const store = createStore(initialState());
