@@ -4,8 +4,8 @@ import type { Mapping } from '../../model/mapping';
 import { fakeObs, mapping, withCollections, type Collections } from '../../test/fake-obs';
 import { recordNotices } from '../../test/notices';
 import { buildStore, settle } from '../../test/store-harness';
-import { activateMappingAtom, dispatchAtom, importAtom, mappingViewAtom } from '../mapping';
-import { connectAtom, loadGenerationAtom, selectSourceAtom } from '../session';
+import { activateMappingAtom, dispatchAtom, importAtom, importTargetAtom, mappingViewAtom } from '../mapping';
+import { connectAtom, selectSourceAtom } from '../session';
 import { lifecycleAtom } from '.';
 
 const RETRY_MS = 5000;
@@ -35,7 +35,7 @@ const opened = async (locale: Locale) => {
     notices,
     unnamed: (): void => void obs.getSceneCollection.mockResolvedValueOnce(null).mockResolvedValueOnce(null),
     remove: (): void => void delete sources['Map'],
-    startImport: () => store.set(importAtom, { source: 'Map', generation: store.get(loadGenerationAtom) }, mapping(70)),
+    startImport: () => store.set(importAtom, store.get(importTargetAtom)('Map'), mapping(70)),
   };
 };
 

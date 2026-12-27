@@ -14,7 +14,7 @@ import { MAX_TREE_DEPTH } from '../../model/validate-tree';
 import { commandAtom } from '../command';
 import { instancesAtom, type Instances } from '../instances';
 import { pruneCollapsedAtom } from '../layers';
-import { loadGenerationAtom, pausedAtom, resumesAtom, selectedSourceAtom } from '../session';
+import { loadGenerationAtom, pausedAtom, resumesAtom, selectedSourceAtom, sourceUuidsAtom } from '../session';
 import { streamAtom } from '../stream';
 import { reportErrorAtom } from '../toast';
 
@@ -121,10 +121,20 @@ export const groupSelectionAtom = atom(null, (get, set): void => {
 });
 export const setOverlayAtom = commandAtom((i, enabled: boolean) => i.sync.setOverlay(enabled));
 
-/** The Mapping a file was picked for. The generation tells apart Mappings of the same name in two scene collections. */
-export type ImportTarget = { source: string; generation: number };
+/** The Mapping a file was picked for. One of the same name has another generation in another scene collection, or else another uuid. */
+export type ImportTarget = { source: string; generation: number; uuid: string | null };
 
-const isStillOpen = (get: Getter, { source, generation }: ImportTarget): boolean => get(loadGenerationAtom) === generation && get(instancesAtom).sync.getState().source === source;
+/** Names the Mapping that `source` stands for now, to pick a file for. */
+export const importTargetAtom = atom((get) => {
+  const generation = get(loadGenerationAtom);
+  const uuids = get(sourceUuidsAtom);
+  return (source: string): ImportTarget => ({ source, generation, uuid: uuids.get(source) ?? null });
+});
+
+const isStillOpen = (get: Getter, { source, generation, uuid }: ImportTarget): boolean => {
+  const now = get(importTargetAtom)(source);
+  return now.generation === generation && now.uuid === uuid && get(instancesAtom).sync.getState().source === source;
+};
 
 /** A new selection moves first and the open source follows, so both have to match. */
 const isOpenTarget = (get: Getter, target: ImportTarget): boolean => get(selectedSourceAtom) === target.source && isStillOpen(get, target);
