@@ -365,4 +365,6 @@ UI のコードは `pnpm -C ui fmt`（oxlint と oxfmt --write）で整形でき
 
 ## ライセンス
 
-[LICENSE](LICENSE) を参照してください。
+Surface Mapper は GPL-2.0-or-later（GNU General Public License の第 2 版、またはそれ以降の版）で公開しています。第 2 版の全文は [LICENSE](LICENSE) にあります。
+
+同梱、またはリンクしている第三者のソフトウェアとフォントのライセンス表記は、`pnpm -C ui build` が `data/ui/THIRD_PARTY_NOTICES.txt` に書き出し、インストーラーとアーカイブの両方に入ります。

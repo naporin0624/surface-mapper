@@ -249,7 +249,7 @@ export const ja: SiteMessages = {
               ],
               links: [{ href: '#skills', label: 'ページ下のスキルを見る' }],
             },
-            { q: '料金とライセンスは？', a: ['GPL-2.0 のオープンソースで、無料です。'] },
+            { q: '料金とライセンスは？', a: ['GPL-2.0-or-later のオープンソースで、無料です。'] },
           ],
         },
       ],
