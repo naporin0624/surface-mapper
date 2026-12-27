@@ -72,7 +72,7 @@ describe('while paused', () => {
       made.world.moveTo('B');
       expect(await made.store.set(importAtom, { source: 'Map', generation: 0 }, mapping(70))).toBe(false);
       expect(made.obs.setMapping).not.toHaveBeenCalled();
-      expect(made.toasts()).toEqual([made.t().errorImportPaused]);
+      expect(made.toasts()).toEqual([made.t().errorImportChecking]);
     });
 
     it('is refused right after a reconnect', async () => {
@@ -80,7 +80,7 @@ describe('while paused', () => {
       const list = await reconnectWithoutList(made, ['Map']);
       expect(await made.store.set(importAtom, { source: 'Map', generation: 0 }, mapping(70))).toBe(false);
       expect(made.obs.setMapping).not.toHaveBeenCalled();
-      expect(made.toasts()).toEqual([made.t().errorImportPaused]);
+      expect(made.toasts()).toEqual([made.t().errorImportChecking]);
       await list.release();
     });
 
@@ -172,7 +172,7 @@ describe('while paused', () => {
       await dropEditReconnect(made, 'B');
       expect(written(made)).toEqual([]);
       expect(openGrid(made)).toBe(40);
-      expect(made.toasts()).toEqual([made.t().errorEditsDiscarded]);
+      expect(made.toasts()).toEqual([made.t().errorDiscardedUnconfirmed]);
     });
 
     it('drops the held edit when the side after the disconnect has no name', async () => {
@@ -180,7 +180,7 @@ describe('while paused', () => {
       unnamedOnce(made.obs);
       await dropEditReconnect(made, 'B');
       expect(written(made)).toEqual([]);
-      expect(made.toasts()).toEqual([made.t().errorEditsDiscarded]);
+      expect(made.toasts()).toEqual([made.t().errorDiscardedUnconfirmed]);
     });
 
     it('asks for the name once more before counting a reconnect as a switch', async () => {
@@ -208,7 +208,7 @@ describe('while paused', () => {
       made.store.set(connectAtom, { url: 'ws://other:4455', password: '' });
       await settle();
       expect(written(made)).toEqual([]);
-      expect(made.toasts()).toEqual([made.t().errorEditsDiscarded]);
+      expect(made.toasts()).toEqual([made.t().errorDiscardedOriginChanged]);
     });
 
     it('keeps the held edit for the same URL with another password', async () => {
@@ -229,7 +229,7 @@ describe('while paused', () => {
       await settle(500);
       expect(written(made)).toEqual([]);
       expect(openGrid(made)).toBe(40);
-      expect(made.toasts()).toEqual([made.t().errorEditsDiscarded]);
+      expect(made.toasts()).toEqual([made.t().errorDiscardedSwitched]);
     });
 
     it('drops the held edit on A to B to A before B is listed', async () => {
@@ -244,7 +244,7 @@ describe('while paused', () => {
       await settle();
       expect(written(made)).toEqual([]);
       expect(openGrid(made)).toBe(10);
-      expect(made.toasts()).toEqual([made.t().errorEditsDiscarded]);
+      expect(made.toasts()).toEqual([made.t().errorDiscardedSwitched]);
     });
   });
 

@@ -1,6 +1,5 @@
 import type { Mapping } from '../../model/mapping';
 import type { ObsClient } from '../../obs/client';
-import { IMPORT_PAUSED } from '../../i18n/localize-error';
 import type { Action } from '../../editor/reducer';
 import { initialEditorState, type EditorState } from '../../editor/state';
 import { createEmitter } from '../emitter';
@@ -27,7 +26,8 @@ export type MappingSyncDeps = {
 
 export type MappingSyncState = { source: string | null; editor: EditorState | null; overlayEnabled: boolean; online: boolean };
 
-export type MappingSyncEvent = SwitcherEvent;
+/** `importRefused`: an import was asked for while offline. */
+export type MappingSyncEvent = SwitcherEvent | { type: 'importRefused' };
 
 const RESYNC_IDLE_MS = 2000;
 const SEND_INTERVAL_MS = 33;
@@ -75,7 +75,7 @@ const importer =
   (switcher: ReturnType<typeof createSwitcher>, emit: (e: MappingSyncEvent) => void) =>
   async (mapping: Mapping): Promise<boolean> => {
     if (switcher.isOnline()) return switcher.current()?.applyImport(mapping) ?? false;
-    emit({ type: 'error', message: IMPORT_PAUSED });
+    emit({ type: 'importRefused' });
     return false;
   };
 

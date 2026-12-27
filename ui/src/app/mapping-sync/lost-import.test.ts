@@ -47,7 +47,7 @@ const opened = async () => {
   const grid = (): number | undefined => sync.getState().editor?.mapping.grid.size;
   const sent = (): number[] => obs.setMapping.mock.calls.map(([, m]) => m.grid.size);
   const noAnswer = store.get(messagesAtom).errorEmptyResponse;
-  const discarded = store.get(messagesAtom).errorEditsDiscarded;
+  const discarded = store.get(messagesAtom).errorDiscardedSwitched;
   return { obs, world, collections, sync, notices, open, edit, swallowNext, startImport, drop, reconnect, grid, sent, noAnswer, discarded };
 };
 

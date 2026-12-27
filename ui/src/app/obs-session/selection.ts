@@ -1,6 +1,7 @@
 import type { Emitter } from '../emitter';
 import type { Store } from '../store';
 import type { Listing, SourcesResult } from './catalog';
+import type { SwitchReason } from './collection-tracker';
 import type { ObsSessionDeps, ObsSessionEvent, ObsSessionState } from '.';
 import { createRememberedCollection } from './remembered-collection';
 import { resolveSelection } from './resolve-selection';
@@ -60,6 +61,11 @@ const renamedPatch = ({ sources }: ObsSessionState, from: string, to: string): P
 });
 
 const createAnnouncements = ({ store, events }: Pick<SelectionDeps, 'store' | 'events'>) => ({
+  /** True when there was a switch to announce. */
+  emitSwitched: (reason: SwitchReason | null): boolean => {
+    if (reason !== null) events.emit({ type: 'collectionSwitched', reason });
+    return reason !== null;
+  },
   emitSelected: (): void => events.emit({ type: 'selectedSourceChanged', source: store.get().selectedSource }),
   emitSources: (): void => {
     const { sources, sourcesError } = store.get();
@@ -71,7 +77,7 @@ const createAnnouncements = ({ store, events }: Pick<SelectionDeps, 'store' | 'e
 export const createSelection = ({ storage, store, events }: SelectionDeps) => {
   const collection = createRememberedCollection({ storage, store });
   const replacements = createReplacements({ store, events });
-  const { emitSelected, emitSources } = createAnnouncements({ store, events });
+  const { emitSwitched, emitSelected, emitSources } = createAnnouncements({ store, events });
   /** Chosen while paused: its collection is only known once the next list arrives. */
   let pick: string | null = null;
 
@@ -90,8 +96,7 @@ export const createSelection = ({ storage, store, events }: SelectionDeps) => {
   const applyList = (listing: Listing): void => {
     const { result } = listing;
     const state = store.get();
-    const switched = collection.follow(listing);
-    if (switched) events.emit({ type: 'collectionSwitched' });
+    const switched = emitSwitched(collection.follow(listing));
     const recreated = replacements.follow(listing.uuids, switched);
     const patch = listPatch({ state, result, switched, pick, remembered: collection.recall() });
     const origin = { url: state.settings.url, collection: collection.current()?.name ?? null };

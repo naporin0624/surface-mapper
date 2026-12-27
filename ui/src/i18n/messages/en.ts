@@ -152,9 +152,14 @@ export const en: Messages = {
 
   errorEmptyResponse: 'Empty response from the plugin',
   errorUnknown: 'Unknown error',
-  errorEditsDiscarded: 'The scene collection changed, so unsent changes were discarded.',
-  errorImportPaused: 'Still checking the scene collection. Wait a moment, then import again.',
-  errorImportTargetChanged: 'The Mapping or the scene collection changed, so the import was cancelled.',
+  errorDiscardedSwitched: 'The scene collection changed, so unsent changes were discarded.',
+  errorDiscardedUnconfirmed: 'The scene collection could not be confirmed, so unsent changes were discarded.',
+  errorDiscardedOriginChanged: 'The connection now points to another OBS address, so unsent changes were discarded.',
+  errorDiscardedRecreated: 'The Mapping was replaced by another one of the same name, so unsent changes were discarded.',
+  errorDiscardedRemoved: 'The Mapping can no longer be found, so unsent changes were discarded.',
+  errorImportChecking: 'Still checking the scene collection. Wait a moment, then import again.',
+  errorImportDisconnected: 'Not connected to OBS, so nothing was imported. Connect, then import again.',
+  errorImportTargetChanged: 'The Mapping to import into changed or could not be confirmed, so the import was cancelled.',
 
   groupMixedParents: 'Select items from the same level',
   groupTooDeep: (max) => `Groups cannot be nested any deeper (up to ${String(max)} levels)`,

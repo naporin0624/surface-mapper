@@ -7,14 +7,28 @@ type Signals = { begun: boolean; announced: boolean; interrupted: boolean };
 
 type Evidence = Signals & { previous: Sighting; next: Sighting; known: string | null };
 
-export type CollectionMove = { kind: 'stayed' } | { kind: 'renamed'; from: Collection; to: Collection } | { kind: 'switched' };
+/** Another collection was found, an interruption left it unclear which one this is, or the lists come from another URL. */
+export type SwitchReason = 'collection' | 'unconfirmed' | 'origin';
+
+export type CollectionMove = { kind: 'stayed' } | { kind: 'renamed'; from: Collection; to: Collection } | { kind: 'switched'; reason: SwitchReason };
 
 const NO_SIGNALS: Signals = { begun: false, announced: false, interrupted: false };
 
-const movedOn = ({ previous, next, known, begun, announced, interrupted }: Evidence): boolean => {
+/** After an interruption, a name that is gone from the collections may have been renamed as well as left. */
+const isUnconfirmed = ({ previous, next, known, interrupted }: Evidence): boolean => {
+  if (!interrupted) return false;
+  if (previous.name === null || next.name === null) return true;
+  return known !== null && next.name !== known && next.names !== null && !next.names.includes(known);
+};
+
+/** Another URL comes first: whatever else differs there follows from it. */
+const switchReason = (evidence: Evidence): SwitchReason | null => {
+  const { previous, next, known, begun, announced } = evidence;
+  if (next.url !== previous.url) return 'origin';
+  if (begun) return 'collection';
+  if (isUnconfirmed(evidence)) return 'unconfirmed';
   const newName = next.name !== null && known !== null && next.name !== known;
-  const unidentified = interrupted && (previous.name === null || next.name === null);
-  return begun || announced || newName || unidentified || next.url !== previous.url;
+  return announced || newName ? 'collection' : null;
 };
 
 /** OBS never announces the beginning of a rename, and unlike a duplicate it leaves no collection of the old name. */
@@ -34,7 +48,9 @@ export const createCollectionTracker = () => {
     if (latest === null) return { kind: 'stayed' };
     const evidence = { ...signals, previous: latest, next, known };
     const renamed = stillOpen ? renameOf(evidence) : null;
-    return renamed ?? { kind: movedOn(evidence) ? 'switched' : 'stayed' };
+    if (renamed !== null) return renamed;
+    const reason = switchReason(evidence);
+    return reason === null ? { kind: 'stayed' } : { kind: 'switched', reason };
   };
 
   return {

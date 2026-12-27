@@ -59,7 +59,7 @@ describe('Mapping selection across scene collections', () => {
     await settle(500);
     expect(obs.setMapping).not.toHaveBeenCalled();
     expect(instances.sync.getState().editor?.mapping.grid.size).toBe(40);
-    expect(toasts()).toEqual([store.get(messagesAtom).errorEditsDiscarded]);
+    expect(toasts()).toEqual([store.get(messagesAtom).errorDiscardedSwitched]);
   });
 
   /** `Map` open in collection A, which B also has with other content. */
@@ -146,7 +146,7 @@ describe('Mapping selection across scene collections', () => {
     await settle(5000);
     expect(made.obs.setMapping).not.toHaveBeenCalled();
     expect(gridOf(made)).toBe(40);
-    expect(made.toasts()).toEqual([made.store.get(messagesAtom).errorEditsDiscarded]);
+    expect(made.toasts()).toEqual([made.store.get(messagesAtom).errorDiscardedSwitched]);
   });
 
   it('closes the session when the selected Mapping is deleted', async () => {
