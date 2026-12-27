@@ -1199,7 +1199,7 @@ describe('createMappingSync', () => {
       return sync;
     };
 
-    it('after a multi-frame drag whose echoes arrived mid-drag, the idle resync drains inFlight without churn', async () => {
+    it('a multi-frame drag whose echoes arrived mid-drag has nothing left to wait for, so no resync follows', async () => {
       const f = fake(withSurface());
       const sync = await mountWithNonce(f);
       sync.dispatch({ type: 'dragStart' });
@@ -1210,9 +1210,10 @@ describe('createMappingSync', () => {
       for (const id of idsOf(f)) f.emit(f.plugin.mapping, undefined, 'Map', id);
       sync.dispatch({ type: 'dragEnd' });
       const before = sync.getState().editor?.mapping;
-      expect(sync.getState().editor?.inFlight.length).toBeGreaterThan(0);
-      await settle(2000);
       expect(sync.getState().editor?.inFlight).toEqual([]);
+      f.getMapping.mockClear();
+      await settle(2000);
+      expect(f.getMapping).not.toHaveBeenCalled();
       expect(sync.getState().editor?.needsResync).toBe(false);
       expect(sync.getState().editor?.mapping).toBe(before);
     });

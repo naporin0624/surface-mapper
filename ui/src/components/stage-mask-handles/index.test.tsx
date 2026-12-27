@@ -4,7 +4,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { rectCorners } from '../../geometry/rect';
 import type { Mask } from '../../model/mapping';
 import { StageMaskHandles } from '.';
-import { handleOnCls } from './styles.css';
 
 afterEach(cleanup);
 
@@ -55,9 +54,10 @@ describe('StageMaskHandles', () => {
     const nodes = [...c.querySelectorAll('[data-edge], [data-vertex]')];
     expect(nodes.findIndex((n) => n.hasAttribute('data-vertex'))).toBeGreaterThan(nodes.findLastIndex((n) => n.hasAttribute('data-edge')));
   });
-  it('marks only the selected vertex', () => {
+  it('gives each vertex exactly one fill class, the accent one only when selected', () => {
     const c = draw(triangle, 1);
-    expect([...c.querySelectorAll('[data-vertex]')].map((n) => n.classList.contains(handleOnCls))).toEqual([false, true, false]);
+    const fills = [...c.querySelectorAll('[data-vertex]')].map((n) => [...n.classList].filter((name) => name.startsWith('fill_')));
+    expect(fills).toEqual([['fill_bg.canvas'], ['fill_accent.base'], ['fill_bg.canvas']]);
   });
   it('reports which handle or edge was pressed', () => {
     const onHandleDown = vi.fn();

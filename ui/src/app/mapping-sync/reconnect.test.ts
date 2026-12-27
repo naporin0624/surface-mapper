@@ -175,3 +175,36 @@ describe('reconnect with nothing unsent', () => {
     expect(editor()?.selection.surfaceIds).toEqual([]);
   });
 });
+
+describe('reconnect with an unsent edit', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it.each([
+    ['one foreign change', [99]],
+    ['two foreign changes', [98, 99]],
+  ])('ends with the edit on both sides after %s before the source list', async (_case, foreign) => {
+    const edited = await editedMap();
+    const { obs, sync, editor } = edited;
+    const list = Promise.withResolvers<Awaited<ReturnType<typeof obs.listMappingSources>>>();
+    obs.dropSocket();
+    sync.dispatch({ type: 'setGrid', size: 30 });
+    obs.listMappingSources.mockImplementationOnce(() => list.promise);
+    await settle(RETRY_MS);
+    foreign.forEach((size) => {
+      obs.plugin.mapping = { ...obs.plugin.mapping, grid: { size } };
+      obs.emit(obs.plugin.mapping);
+    });
+    expect(editor()?.mapping.grid.size).toBe(99);
+    list.resolve({ ok: true, sources: [{ name: 'Map', width: 1920, height: 1080 }] });
+    await settle(QUIET_MS);
+    expect(sync.getState().online).toBe(true);
+    expect(obs.plugin.mapping.grid.size).toBe(30);
+    expect(editor()?.mapping).toEqual(obs.plugin.mapping);
+    expect(editor()?.past).toHaveLength(2);
+  });
+});

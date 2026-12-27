@@ -441,7 +441,7 @@ describe('remote sync', () => {
     expect(s.selection.surfaceIds).toEqual(['b']);
     expect(s.past).toEqual(edited.past);
   });
-  it('holds remote while dragging and discards it on dragEnd', () => {
+  it('holds remote while dragging and discards it when the drag moved something', () => {
     const dragging = run(base(), { type: 'dragStart' }, { type: 'dragSurface', surfaceId: 'a', dx: 5, dy: 0 });
     const held = reducer(dragging, { type: 'remote', mapping: mk(surf('z', 0, 0)), requestId: null });
     expect(held.mapping).toBe(dragging.mapping);
@@ -449,6 +449,52 @@ describe('remote sync', () => {
     const ended = reducer(held, { type: 'dragEnd' });
     expect(ended.pendingRemote).toBeNull();
     expect(ended.mapping.surfaces.map((x) => x.id)).toEqual(['a', 'b']);
+  });
+  describe('while a surface is pressed', () => {
+    const foreign = (id: string, unsent = false) => ({ type: 'remote', mapping: mk(surf(id, 0, 0)), requestId: null, unsent }) as const;
+    const drag = (dx: number) => ({ type: 'dragSurface', surfaceId: 'a', dx, dy: 0 }) as const;
+    const sentAs = (requestId: string, s: EditorState): EditorState => reducer(s, { type: 'sent', requestId, json: canonicalJson(s.mapping) });
+    const shown = (s: EditorState): string[] => s.mapping.surfaces.map((x) => x.id);
+
+    it('shows the last foreign change once released without moving, with no undo step', () => {
+      const pressed = run(base(), sel(['a', 'b']), { type: 'nudge', dx: 1, dy: 0 }, { type: 'dragStart' });
+      const s = run(pressed, foreign('y'), foreign('b'), { type: 'dragEnd' });
+      expect(shown(s)).toEqual(['b']);
+      expect(s.selection.surfaceIds).toEqual(['b']);
+      expect(s.past).toHaveLength(1);
+      expect(s).toMatchObject({ dragging: false, pendingRemote: null, needsResync: false });
+    });
+    it('only acknowledges an own echo, which is never shown on release', () => {
+      const first = sentAs('r1', run(base(), sel(['a']), { type: 'nudge', dx: 1, dy: 0 }));
+      const second = sentAs('r2', reducer(first, { type: 'nudge', dx: 1, dy: 0 }));
+      const echoed = run(second, { type: 'dragStart' }, { type: 'remote', mapping: first.mapping, requestId: 'r1' });
+      expect(echoed.pendingRemote).toBeNull();
+      expect(echoed.inFlight.map((e) => e.requestId)).toEqual(['r2']);
+      expect(reducer(echoed, { type: 'dragEnd' }).mapping).toBe(second.mapping);
+    });
+    it('keeps a foreign change when an own echo follows it, and asks for a resync', () => {
+      const sent = sentAs('r1', run(base(), sel(['a']), { type: 'nudge', dx: 1, dy: 0 }));
+      const s = run(sent, { type: 'dragStart' }, foreign('z'), { type: 'remote', mapping: sent.mapping, requestId: 'r1' }, { type: 'dragEnd' });
+      expect(shown(s)).toEqual(['z']);
+      expect(s).toMatchObject({ inFlight: [], needsResync: true });
+    });
+    it('asks for a resync when an edit was still unsent', () => {
+      expect(run(base(), { type: 'dragStart' }, foreign('z', true), { type: 'dragEnd' }).needsResync).toBe(true);
+    });
+    it('lets a drag that moved win, and asks for a resync', () => {
+      const s = run(base(), { type: 'dragStart' }, foreign('z'), drag(5), { type: 'dragEnd' });
+      expect(shown(s)).toEqual(['a', 'b']);
+      expect(s).toMatchObject({ pendingRemote: null, needsResync: true });
+    });
+    it('shows the foreign change after a drag that came back, and asks for a resync', () => {
+      const s = run(base(), { type: 'dragStart' }, drag(5), foreign('z'), drag(-5), { type: 'dragEnd' });
+      expect(shown(s)).toEqual(['z']);
+      expect(s.past).toHaveLength(0);
+      expect(s.needsResync).toBe(true);
+    });
+    it('asks for no resync when nothing foreign arrived', () => {
+      expect(run(base(), { type: 'dragStart' }, drag(5), { type: 'dragEnd' }).needsResync).toBe(false);
+    });
   });
   it('ignores an echo of a sent mapping even with reordered keys and number formats', () => {
     const s = run(base(), { type: 'sent', requestId: 'r0', json: canonicalJson(base().mapping) });
@@ -532,6 +578,11 @@ describe('remote sync', () => {
     });
     it('is cleared by load', () => {
       expect(reducer(azb().atZ, { type: 'load', mapping: base().mapping }).needsResync).toBe(false);
+    });
+    it('is set by every foreign remote that arrives while an edit is still unsent', () => {
+      const foreign = { type: 'remote', mapping: z(), requestId: null, unsent: true } as const;
+      expect(run(base(), foreign).needsResync).toBe(true);
+      expect(run(base(), foreign, foreign).needsResync).toBe(true);
     });
     it('stays false for a foreign remote with inFlight empty', () => {
       expect(reducer(base(), { type: 'remote', mapping: z(), requestId: null }).needsResync).toBe(false);
