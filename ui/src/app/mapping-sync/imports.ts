@@ -138,28 +138,40 @@ const createWriteOrder = () => {
   };
 };
 
-/** Direct writes to the plugin; each is settled by its answer or, when that was lost, by the check after a reconnect. */
-export const createImports = (d: ImportsDeps) => {
-  const waiting = createWaitingList();
-  const displaced = createDisplaced(d);
-  const check = createCheck(d);
-  const { accept, refuse, settle } = createSettlement({ ...d, waiting, displaced });
+type DeliverParts = {
+  waiting: ReturnType<typeof createWaitingList>;
+  check: ReturnType<typeof createCheck>;
+  writes: ReturnType<typeof createWriteOrder>;
+  settlement: ReturnType<typeof createSettlement>;
+};
 
-  const writes = createWriteOrder();
-
-  const deliver = async (w: Waiting): Promise<void> => {
+/** Writes an import and settles it with the answer, unless something else has settled it meanwhile. */
+const createDeliver =
+  ({ client, source, state }: Pick<ImportsDeps, 'client' | 'source' | 'state'>, { waiting, check, writes, settlement: { accept, refuse, settle } }: DeliverParts) =>
+  async (w: Waiting): Promise<void> => {
     const isWaiting = (): boolean => waiting.all().includes(w);
     // from a check on, that alone decides what became of the import
     const round = check.round();
-    const r = await d.source.ask(
-      (name) => d.client.setMapping(name, w.mapping),
-      () => isWaiting() && writes.isNewest(w.order) && check.round() === round && d.state.online(),
+    const r = await source.ask(
+      (name) => client.setMapping(name, w.mapping),
+      () => isWaiting() && writes.isNewest(w.order) && check.round() === round && state.online(),
     );
     if (!isWaiting()) return;
     if (r.ok) accept([w]);
     else refuse([w], r.error);
     settle(true);
   };
+
+/** Direct writes to the plugin; each is settled by its answer or, when that was lost, by the check after a reconnect. */
+export const createImports = (d: ImportsDeps) => {
+  const waiting = createWaitingList();
+  const displaced = createDisplaced(d);
+  const check = createCheck(d);
+  const settlement = createSettlement({ ...d, waiting, displaced });
+  const { accept, refuse, settle } = settlement;
+
+  const writes = createWriteOrder();
+  const deliver = createDeliver(d, { waiting, check, writes, settlement });
 
   const send = (mapping: Mapping, dropped: Mapping | null): Promise<boolean> => {
     const mine = writes.next();
