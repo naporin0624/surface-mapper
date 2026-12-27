@@ -20,6 +20,7 @@ export const inputsAtom = atom((get) => get(sessionStateAtom).inputs);
 export const selectedSourceAtom = atom((get) => get(sessionStateAtom).selectedSource);
 export const originAtom = atom((get) => get(sessionStateAtom).origin);
 export const pausedAtom = atom((get) => get(sessionStateAtom).paused);
+export const stalledAtom = atom((get) => get(sessionStateAtom).stalled);
 export const resumesAtom = atom((get) => get(sessionStateAtom).resumes);
 export const loadGenerationAtom = atom((get) => get(sessionStateAtom).generation);
 export const settingsAtom = atom((get) => get(sessionStateAtom).settings);

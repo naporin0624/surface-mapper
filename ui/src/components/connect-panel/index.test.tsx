@@ -8,7 +8,7 @@ import { glyph, glyphOf } from '../../test/glyph';
 import { ConnectPanel } from '.';
 
 const noop = (): void => undefined;
-const panel = (url: string, password: string) => <ConnectPanel initial={{ url, password }} state={{ kind: 'idle' }} onConnect={noop} onDisconnect={noop} />;
+const panel = (url: string, password: string) => <ConnectPanel initial={{ url, password }} state={{ kind: 'idle' }} checking={false} onConnect={noop} onDisconnect={noop} />;
 
 describe('ConnectPanel', () => {
   afterEach(cleanup);
@@ -28,7 +28,9 @@ describe('ConnectPanel', () => {
 describe('ConnectPanel password reveal', () => {
   afterEach(cleanup);
 
-  const withState = (state: ConnState, onConnect: () => void = noop) => <ConnectPanel initial={{ url: 'ws://a:4455', password: 'hunter2' }} state={state} onConnect={onConnect} onDisconnect={noop} />;
+  const withState = (state: ConnState, onConnect: () => void = noop) => (
+    <ConnectPanel initial={{ url: 'ws://a:4455', password: 'hunter2' }} state={state} checking={false} onConnect={onConnect} onDisconnect={noop} />
+  );
   const input = () => screen.getByLabelText('パスワード') as HTMLInputElement;
   const toggle = () => screen.getByRole('button', { name: /^(表示|隠す)$/ });
   const showBtn = () => screen.getByRole('button', { name: '表示' });
@@ -71,7 +73,7 @@ describe('ConnectPanel icon controls', () => {
   afterEach(cleanup);
 
   const withState = (state: ConnState, onConnect: () => void = noop, onDisconnect: () => void = noop) => (
-    <ConnectPanel initial={{ url: 'ws://a:4455', password: 'pw' }} state={state} onConnect={onConnect} onDisconnect={onDisconnect} />
+    <ConnectPanel initial={{ url: 'ws://a:4455', password: 'pw' }} state={state} checking={false} onConnect={onConnect} onDisconnect={onDisconnect} />
   );
   const shown = (name: string) => glyphOf(screen.getByRole('button', { name }));
 
@@ -109,5 +111,34 @@ describe('ConnectPanel icon controls', () => {
     screen.getByRole('button', { name: '切断' }).focus();
     await userEvent.keyboard('{Shift>}{Tab}{/Shift}{Tab}');
     expect(screen.getByRole('tooltip').textContent).toBe('切断');
+  });
+});
+
+describe('ConnectPanel while checking the scene collection', () => {
+  afterEach(cleanup);
+
+  const withState = (state: ConnState, checking: boolean) => <ConnectPanel initial={{ url: 'ws://a:4455', password: 'pw' }} state={state} checking={checking} onConnect={noop} onDisconnect={noop} />;
+
+  it('says it is checking instead of connected, in the muted colour and in the same element', () => {
+    const { rerender } = render(withState({ kind: 'open' }, false));
+    const status = screen.getByRole('status');
+    expect(status.textContent).toBe('接続済み');
+    rerender(withState({ kind: 'open' }, true));
+    expect(screen.getByRole('status')).toBe(status);
+    expect(status.textContent).toBe('シーンコレクションを確認中…');
+    expect(status.getAttribute('data-kind')).toBe('checking');
+  });
+
+  it('reserves the width of the longer text so that the row does not move', () => {
+    render(withState({ kind: 'open' }, false));
+    expect(screen.getByRole('status').getAttribute('data-reserve')).toBe('シーンコレクションを確認中…');
+  });
+
+  it('keeps the connection state while not connected', () => {
+    render(withState({ kind: 'idle' }, true));
+    const status = screen.getByRole('status');
+    expect(status.textContent).not.toContain('シーンコレクション');
+    expect(status.getAttribute('data-kind')).toBe('idle');
+    expect(status.hasAttribute('data-reserve')).toBe(false);
   });
 });

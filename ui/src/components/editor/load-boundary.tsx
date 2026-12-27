@@ -58,7 +58,15 @@ export const LoadBoundary = ({ children }: { children: ReactNode }) => {
   );
   return (
     <ErrorBoundary key={`${String(generation)}:${selected ?? ''}`} recovered={live} fallback={failed} onError={(error) => report(error.message)}>
-      <Suspense fallback={<div className={noteCls}>{t.editorLoading}</div>}>{children}</Suspense>
+      <Suspense
+        fallback={
+          <div role="status" className={noteCls}>
+            {t.editorLoading}
+          </div>
+        }
+      >
+        {children}
+      </Suspense>
     </ErrorBoundary>
   );
 };

@@ -1,6 +1,6 @@
 import { useAtomValue, useSetAtom } from 'jotai';
 import { lifecycleAtom } from './atoms/lifecycle';
-import { connAtom, connectAtom, disconnectAtom, selectedSourceAtom, settingsAtom } from './atoms/session';
+import { connAtom, connectAtom, disconnectAtom, pausedAtom, selectedSourceAtom, settingsAtom } from './atoms/session';
 import { ConnectPanel } from './components/connect-panel';
 import { Editor } from './components/editor';
 import { LocaleProvider } from './i18n/locale-provider';
@@ -12,6 +12,7 @@ export const App = () => {
   const conn = useAtomValue(connAtom);
   const settings = useAtomValue(settingsAtom);
   const selected = useAtomValue(selectedSourceAtom);
+  const paused = useAtomValue(pausedAtom);
   const connect = useSetAtom(connectAtom);
   const disconnect = useSetAtom(disconnectAtom);
   const editable = conn.kind === 'open' || conn.kind === 'connecting' || conn.kind === 'waiting';
@@ -19,7 +20,7 @@ export const App = () => {
   return (
     <LocaleProvider>
       <main>
-        <ConnectPanel initial={settings} state={conn} onConnect={connect} onDisconnect={disconnect} />
+        <ConnectPanel initial={settings} state={conn} checking={paused} onConnect={connect} onDisconnect={disconnect} />
         {conn.kind === 'open' ? <SourcePicker /> : null}
         {selected !== null && editable ? <Editor /> : null}
         <Toast />

@@ -26,6 +26,8 @@ export type ObsSessionState = {
   origin: { url: string; collection: string | null } | null;
   /** From a lost connection or a collection change until a list arrives: loads and writes wait. */
   paused: boolean;
+  /** A pause while connected has lasted long enough to offer the user a reload. */
+  stalled: boolean;
   /** Bumped whenever a pause ends or the selected source was recreated: loads made before it are stale. */
   resumes: number;
   /** Bumped on a collection switch: what was built for the earlier collection starts over. */
@@ -43,6 +45,7 @@ export type ObsSessionEvent =
   | { type: 'sourcesRecreated'; names: readonly string[] }
   /** Emitted after the selection has followed. */
   | { type: 'sourceRenamed'; from: string; to: string }
+  /** A pause began, or one under way became stalled. */
   | { type: 'paused' }
   /** The lists and the selection now agree: loads and held edits may go ahead. */
   | { type: 'listSettled'; switched: boolean; recreated: boolean; reselected: boolean };
@@ -65,6 +68,7 @@ const initialState = (): ObsSessionState => ({
   selectedSource: null,
   origin: null,
   paused: false,
+  stalled: false,
   resumes: 0,
   generation: 0,
 });
@@ -84,7 +88,10 @@ const wireParts = ({ connection, storage, setTimer, clearTimer }: ObsSessionDeps
     client: () => connection.client,
     retries: () => gate.rejoining(),
     unfinished: selection.collection.isRenaming,
-    onSources: selection.applyList,
+    onSources: (listing) => {
+      gate.listed();
+      selection.applyList(listing);
+    },
     onRetrying: (error) => {
       const { sources } = store.patch({ sourcesError: error });
       events.emit({ type: 'sourcesChanged', sources, error });
@@ -105,6 +112,7 @@ const wireParts = ({ connection, storage, setTimer, clearTimer }: ObsSessionDeps
     onChange: (conn) => {
       if (conn.kind !== 'open') gate.disconnected();
       store.patch({ conn });
+      if (conn.kind === 'open') gate.connected();
       events.emit({ type: 'connChanged', conn });
     },
   });
