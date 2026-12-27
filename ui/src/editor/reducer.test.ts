@@ -533,6 +533,11 @@ describe('remote sync', () => {
     it('is cleared by load', () => {
       expect(reducer(azb().atZ, { type: 'load', mapping: base().mapping }).needsResync).toBe(false);
     });
+    it('is set by every foreign remote that arrives while an edit is still unsent', () => {
+      const foreign = { type: 'remote', mapping: z(), requestId: null, unsent: true } as const;
+      expect(run(base(), foreign).needsResync).toBe(true);
+      expect(run(base(), foreign, foreign).needsResync).toBe(true);
+    });
     it('stays false for a foreign remote with inFlight empty', () => {
       expect(reducer(base(), { type: 'remote', mapping: z(), requestId: null }).needsResync).toBe(false);
     });

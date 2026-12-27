@@ -54,7 +54,8 @@ export type Action =
   | { type: 'undo' }
   | { type: 'redo' }
   | { type: 'sent'; requestId: string; json: string }
-  | { type: 'remote'; mapping: Mapping; requestId: string | null }
+  /** `unsent`: a local edit still waits to be sent, and will overwrite what a foreign remote shows. */
+  | { type: 'remote'; mapping: Mapping; requestId: string | null; unsent?: boolean }
   | { type: 'resynced'; mapping: Mapping }
   | { type: 'staleEcho' };
 
@@ -376,7 +377,7 @@ const handlers: Handlers = {
     // An own echo only consumes its in-flight entries; local edits made during the round trip must not flash back.
     // (An unmatched id of ours is a late echo: staleEcho flags the resync.)
     if (at >= 0) return { ...s, inFlight: s.inFlight.slice(at + 1) };
-    return { ...s, mapping: a.mapping, selection: pruneSelection(s.selection, a.mapping), needsResync: s.inFlight.length > 0 };
+    return { ...s, mapping: a.mapping, selection: pruneSelection(s.selection, a.mapping), needsResync: s.inFlight.length > 0 || a.unsent === true };
   },
   resynced: (s, a) => (s.dragging ? { ...s, pendingRemote: a.mapping } : reconciled(s, a.mapping)),
   staleEcho: (s) => ({ ...s, needsResync: true }),
