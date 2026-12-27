@@ -13,6 +13,7 @@ import type { Messages } from '../../i18n/messages';
 import { useT } from '../../i18n/use-t';
 import type { Direction } from '../../model/mapping';
 import { MAX_SPACING } from '../../model/validate-tree';
+import { describedBy } from '../described-by';
 import { actionsCls, bodyCls, cellCls, fieldsCls, filledCellCls, hintCls, noteCls, previewCls } from './styles.css';
 
 type Canvas = { width: number; height: number };
@@ -41,19 +42,23 @@ const Preview = ({ cells, count, canvas, label }: PreviewProps) => (
   </div>
 );
 
+/** Stays mounted while empty so that screen readers announce the note when it appears. */
+const Note = ({ id, text }: { id: string; text: string }) => (
+  <p id={id} role="status" className={noteCls}>
+    {text}
+  </p>
+);
+
 type ApplyRowProps = { noRoom: boolean; onApply: () => void };
 
 const ApplyRow = ({ noRoom, onApply }: ApplyRowProps) => {
   const t = useT();
   return (
-    <>
-      {noRoom && <p className={noteCls}>{t.tileNoRoom}</p>}
-      <div className={actionsCls}>
-        <Button variant="primary" isDisabled={noRoom} onPress={onApply}>
-          {t.tileApply}
-        </Button>
-      </div>
-    </>
+    <div className={actionsCls}>
+      <Button variant="primary" isDisabled={noRoom} onPress={onApply}>
+        {t.tileApply}
+      </Button>
+    </div>
   );
 };
 
@@ -61,33 +66,74 @@ const columnsRange = (t: Messages, max: number): string => (max === 1 ? t.tileCo
 
 const rowsRange = (t: Messages, max: number): string => (max === 1 ? t.tileRowsOnlyOne : t.tileCountRange(t.tileRows, max));
 
-type GridFormProps = { count: number; canvas: Canvas; onApply: (grid: TileGrid) => void };
+const gridNote = (t: Messages, noRoom: boolean, overflow: number): string => {
+  if (noRoom) return t.tileNoRoom;
+  return overflow > 0 ? t.tileOverflow(overflow) : '';
+};
 
-const GridForm = ({ count, canvas, onApply }: GridFormProps) => {
+type GridFieldsProps = { count: number; grid: TileGrid; onChange: (grid: TileGrid) => void; noteId: string; noRoom: boolean; overflows: boolean };
+
+const GridFields = ({ count, grid, onChange, noteId, noRoom, overflows }: GridFieldsProps) => {
   const t = useT();
-  const [grid, setGrid] = useState<TileGrid>({ cols: Math.max(1, count), rows: 1, gap: 0 });
   const colsId = useId();
   const rowsId = useId();
   const gapId = useId();
   const maxCols = maxTracks(count, grid.rows);
   const maxRows = maxTracks(count, grid.cols);
-  const cells = tileCells({ x: 0, y: 0, ...canvas }, grid);
-  const overflow = cells.length === 0 ? 0 : count - cells.length;
+  const countNoteId = overflows ? noteId : undefined;
   return (
     <>
       <div className={fieldsCls}>
-        <NumberField labelPlacement="side" label={t.tileColumns} value={grid.cols} max={maxCols} onCommit={(v) => setGrid({ ...grid, cols: wholeCount(v) })} aria-describedby={colsId} />
-        <NumberField labelPlacement="side" label={t.tileRows} value={grid.rows} max={maxRows} onCommit={(v) => setGrid({ ...grid, rows: wholeCount(v) })} aria-describedby={rowsId} />
-        <NumberField labelPlacement="side" label={t.tileGap} value={grid.gap} onCommit={(v) => setGrid({ ...grid, gap: Math.max(0, v) })} aria-describedby={gapId} />
+        <NumberField
+          labelPlacement="side"
+          label={t.tileColumns}
+          value={grid.cols}
+          max={maxCols}
+          onCommit={(v) => onChange({ ...grid, cols: wholeCount(v) })}
+          aria-describedby={describedBy(colsId, countNoteId)}
+        />
+        <NumberField
+          labelPlacement="side"
+          label={t.tileRows}
+          value={grid.rows}
+          max={maxRows}
+          onCommit={(v) => onChange({ ...grid, rows: wholeCount(v) })}
+          aria-describedby={describedBy(rowsId, countNoteId)}
+        />
+        <NumberField
+          labelPlacement="side"
+          label={t.tileGap}
+          value={grid.gap}
+          onCommit={(v) => onChange({ ...grid, gap: Math.max(0, v) })}
+          aria-describedby={describedBy(gapId, noRoom ? noteId : undefined)}
+        />
       </div>
       <p className={rangesCls}>
         <span id={colsId}>{columnsRange(t, maxCols)}</span>
         <span id={rowsId}>{rowsRange(t, maxRows)}</span>
         <span id={gapId}>{t.fieldRangeFrom([t.tileGap], 0)}</span>
       </p>
-      <Preview cells={cells} count={count} canvas={canvas} label={t.tilePreview(grid.cols, grid.rows)} />
-      {overflow > 0 && <p className={noteCls}>{t.tileOverflow(overflow)}</p>}
-      <ApplyRow noRoom={cells.length === 0} onApply={() => onApply(grid)} />
+    </>
+  );
+};
+
+type GridFormProps = { count: number; canvas: Canvas; onApply: (grid: TileGrid) => void };
+
+const GridForm = ({ count, canvas, onApply }: GridFormProps) => {
+  const t = useT();
+  const [grid, setGrid] = useState<TileGrid>({ cols: Math.max(1, count), rows: 1, gap: 0 });
+  const noteId = useId();
+  const cells = tileCells({ x: 0, y: 0, ...canvas }, grid);
+  const noRoom = cells.length === 0;
+  const overflow = noRoom ? 0 : count - cells.length;
+  return (
+    <>
+      <GridFields count={count} grid={grid} onChange={setGrid} noteId={noteId} noRoom={noRoom} overflows={overflow > 0} />
+      <div>
+        <Preview cells={cells} count={count} canvas={canvas} label={t.tilePreview(grid.cols, grid.rows)} />
+        <Note id={noteId} text={gridNote(t, noRoom, overflow)} />
+      </div>
+      <ApplyRow noRoom={noRoom} onApply={() => onApply(grid)} />
     </>
   );
 };
@@ -104,8 +150,10 @@ const LineForm = ({ count, direction, canvas, onApply }: LineFormProps) => {
   const t = useT();
   const [line, setLine] = useState<LineTile>({ direction, gap: 0 });
   const gapId = useId();
+  const noteId = useId();
   const grid = lineGrid(count, line);
   const cells = tileCells({ x: 0, y: 0, ...canvas }, grid);
+  const noRoom = cells.length === 0;
   return (
     <>
       <FieldRow label={t.tileDirection} labelPlacement="side" labelElement="span">
@@ -114,13 +162,23 @@ const LineForm = ({ count, direction, canvas, onApply }: LineFormProps) => {
         </div>
       </FieldRow>
       <div className={fieldsCls}>
-        <NumberField labelPlacement="side" label={t.tileGap} value={line.gap} max={MAX_SPACING} onCommit={(v) => setLine({ ...line, gap: Math.max(0, v) })} aria-describedby={gapId} />
+        <NumberField
+          labelPlacement="side"
+          label={t.tileGap}
+          value={line.gap}
+          max={MAX_SPACING}
+          onCommit={(v) => setLine({ ...line, gap: Math.max(0, v) })}
+          aria-describedby={describedBy(gapId, noRoom ? noteId : undefined)}
+        />
       </div>
       <p id={gapId} className={rangesCls}>
         {t.fieldRange([t.tileGap], 0, MAX_SPACING)}
       </p>
-      <Preview cells={cells} count={count} canvas={canvas} label={t.tilePreview(grid.cols, grid.rows)} />
-      <ApplyRow noRoom={cells.length === 0} onApply={() => onApply(line)} />
+      <div>
+        <Preview cells={cells} count={count} canvas={canvas} label={t.tilePreview(grid.cols, grid.rows)} />
+        <Note id={noteId} text={noRoom ? t.tileNoRoom : ''} />
+      </div>
+      <ApplyRow noRoom={noRoom} onApply={() => onApply(line)} />
     </>
   );
 };
