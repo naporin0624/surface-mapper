@@ -104,7 +104,9 @@ const withSources = (m: Mapping, ids: ReadonlySet<string>, source: string): Mapp
     m.surfaces.map((s) => (ids.has(s.id) ? { ...s, source } : s)),
   );
 
-const pushPast = (past: readonly Mapping[], m: Mapping): Mapping[] => [...past, m].slice(-HISTORY_LIMIT);
+const withinLimit = (past: Mapping[]): Mapping[] => past.slice(-HISTORY_LIMIT);
+
+const pushPast = (past: readonly Mapping[], m: Mapping): Mapping[] => withinLimit([...past, m]);
 
 /** Replace the mapping and record one undo step; a no-op when nothing changed. */
 const commit = (s: EditorState, next: Mapping): EditorState => {
@@ -312,7 +314,7 @@ const dragEnded = (s: EditorState): EditorState => {
   const start = s.past.at(-1);
   // A drag that ended where it started leaves no undo step and keeps redo.
   const changed = start === undefined || canonicalJson(start) !== canonicalJson(s.mapping);
-  const history = changed ? { future: [] } : { past: s.past.slice(0, -1) };
+  const history = changed ? { past: withinLimit(s.past), future: [] } : { past: s.past.slice(0, -1) };
   return settledRemote({ ...s, ...history, dragging: false }, changed, start !== s.mapping);
 };
 
@@ -330,7 +332,7 @@ type Handlers = { [K in Action['type']]: (s: EditorState, a: Extract<Action, { t
 const handlers: Handlers = {
   load: (_s, a) => initialEditorState(a.mapping),
   select: (s, a) => ({ ...s, selection: a.selection }),
-  dragStart: (s) => (s.dragging ? s : { ...s, dragging: true, past: pushPast(s.past, s.mapping), nudgeRun: null }),
+  dragStart: (s) => (s.dragging ? s : { ...s, dragging: true, past: [...s.past, s.mapping], nudgeRun: null }),
   dragCorner: (s, a) => replaceLive(s, followCorner(s.mapping, a.surfaceId, a.index, a.to)),
   dragSurface: (s, a) =>
     isLaidOut(s.mapping, a.surfaceId)

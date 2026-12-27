@@ -32,6 +32,26 @@ describe('drag history', () => {
     expect(run(base(), { type: 'dragStart' }, { type: 'dragEnd' }).past).toHaveLength(0);
   });
 
+  describe('with a full history', () => {
+    const full = () => run(base(), sel(['a']), ...Array.from({ length: 100 }, () => ({ type: 'nudge', dx: 1, dy: 0 }) as const));
+
+    it('loses no step to a press that moves nothing', () => {
+      const s = run(full(), { type: 'dragStart' }, { type: 'dragEnd' });
+      expect(s.past).toEqual(full().past);
+      expect(run(s, ...Array.from({ length: 100 }, () => ({ type: 'undo' }) as const)).mapping).toEqual(base().mapping);
+    });
+    it('loses no step to a press that ends by showing a remote change', () => {
+      const remote = mk(surf('z', 0, 0));
+      const s = run(full(), { type: 'dragStart' }, { type: 'remote', mapping: remote, requestId: null }, { type: 'dragEnd' });
+      expect(s.mapping).toEqual(remote);
+      expect(s.past).toEqual(full().past);
+    });
+    it('drops the oldest step for a drag that moved something', () => {
+      const s = run(full(), { type: 'dragStart' }, { type: 'dragSurface', surfaceId: 'a', dx: 5, dy: 0 }, { type: 'dragEnd' });
+      expect(s.past).toEqual([...full().past.slice(1), full().mapping]);
+    });
+  });
+
   describe('redo history', () => {
     const undone = () => run(base(), sel(['a']), { type: 'nudge', dx: 1, dy: 0 }, { type: 'undo' });
     const drag = (dx: number): Action => ({ type: 'dragSurface', surfaceId: 'a', dx, dy: 0 });
