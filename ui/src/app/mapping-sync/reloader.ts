@@ -1,10 +1,11 @@
 import type { Mapping } from '../../model/mapping';
 import type { ObsClient } from '../../obs/client';
 import type { SessionState } from './session-state';
+import type { SourceName } from './source-name';
 
 export type ReloaderDeps = {
   client: ObsClient;
-  source: string;
+  source: SourceName;
   state: SessionState;
   applyLoad: (mapping: Mapping) => void;
   applyReconnect: (mapping: Mapping) => void;
@@ -23,8 +24,12 @@ export const createReloader = (d: ReloaderDeps) => {
   const fetchPlugin = async () => {
     invalidate();
     const mine = token;
-    const r = await d.client.getMapping(d.source);
-    return d.state.closed() || mine !== token ? null : r;
+    const isStale = (): boolean => d.state.closed() || mine !== token;
+    const r = await d.source.ask(
+      (name) => d.client.getMapping(name),
+      () => !isStale(),
+    );
+    return isStale() ? null : r;
   };
 
   const reloadInto = async (apply: (mapping: Mapping) => void): Promise<void> => {

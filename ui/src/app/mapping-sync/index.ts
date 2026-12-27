@@ -33,7 +33,7 @@ const RESYNC_IDLE_MS = 2000;
 const SEND_INTERVAL_MS = 33;
 
 const stateOf = (s: SourceSession | null, online: boolean): MappingSyncState => ({
-  source: s?.source ?? null,
+  source: s?.source() ?? null,
   editor: s?.getEditor() ?? null,
   overlayEnabled: s?.getOverlayEnabled() ?? false,
   online,
@@ -47,7 +47,7 @@ const isLateEcho = (s: SourceSession, requestId: string | null, nonce: string): 
 const routeToActive = (current: () => SourceSession | null, nonce: string) => ({
   onMapping: (source: string, mapping: Mapping, overlayEnabled: boolean | undefined, requestId: string | null): void => {
     const s = current();
-    if (s?.source !== source) return;
+    if (s?.source() !== source) return;
     if (isLateEcho(s, requestId, nonce)) s.applyStaleEcho(overlayEnabled);
     else s.applyRemote(mapping, overlayEnabled, requestId);
   },
@@ -122,7 +122,6 @@ export const createMappingSync = (deps: MappingSyncDeps) => {
     client: deps.client,
     ...routeToActive(() => switcher.current(), nonce),
     onOverlay: (source, enabled) => switcher.overlayChanged(source, enabled),
-    onRenamed: (from, to) => switcher.sourceRenamed(from, to),
   });
 
   const switcher = createSwitcher(switcherDeps(deps, nonce, feed, emit));
@@ -145,6 +144,10 @@ export const createMappingSync = (deps: MappingSyncDeps) => {
     /** Switches source: flushes (or drains) the old one to itself, applies changes seen since load(), sends the selection. */
     open: live(switcher.open),
     close: live(switcher.close),
+    /** The source goes on under a new name; whatever had that name before must have been abandoned. */
+    renameSource: live(switcher.renameSource),
+    /** Tells later whether the session open now still is, under whatever name. */
+    trackOpen: switcher.trackOpen,
     /** Closes every session without sending; true when an unsent edit was thrown away. */
     abandonAll: (): boolean => !disposed && switcher.abandonAll(),
     /** abandonAll() for the sources of these names only, which other sources have replaced. */
@@ -162,7 +165,7 @@ export const createMappingSync = (deps: MappingSyncDeps) => {
     },
     setOverlay: (enabled: boolean): void => switcher.current()?.setOverlay(enabled),
     applyImport: importer(switcher, emit),
-    /** Subscribes MappingChanged/OverlayChanged and the renames of all sources until the returned stop (idempotent). */
+    /** Subscribes MappingChanged/OverlayChanged of all sources until the returned stop (idempotent). */
     watchRemote: (): (() => void) => feed.watch(),
     /** Runs the idle and divergence resyncs on the active source (and the ones opened later) until the returned stop. */
     startResync: switcher.startResync,

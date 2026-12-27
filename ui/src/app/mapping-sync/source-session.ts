@@ -10,6 +10,7 @@ import { createReloader } from './reloader';
 import { createResync } from './resync';
 import type { RequestIds } from './request-ids';
 import { createSessionState, type ResyncSnapshot, type SessionState } from './session-state';
+import { createSourceName, type SourceName } from './source-name';
 
 export type LoadResult = { editor: EditorState; overlayEnabled: boolean; seq: number };
 
@@ -63,11 +64,11 @@ const commit = (p: CommitParts, prev: EditorState, next: EditorState, action: Ac
   p.resync.update();
 };
 
-type DeliveryDeps = { session: SessionDeps; state: SessionState; onSent: (requestId: string, json: string) => void; onSettled: () => void; fail: (message: string) => void };
+type DeliveryDeps = { session: SessionDeps; source: SourceName; state: SessionState; onSent: (requestId: string, json: string) => void; onSettled: () => void; fail: (message: string) => void };
 
 /** The two ways to the plugin: edits through the outbox, and imports that displace what it holds. */
-const createDelivery = ({ session, state, onSent, onSettled, fail }: DeliveryDeps) => {
-  const { client, source, now, setTimer, clearTimer, nextRequestId, onDrained } = session;
+const createDelivery = ({ session, source, state, onSent, onSettled, fail }: DeliveryDeps) => {
+  const { client, now, setTimer, clearTimer, nextRequestId, onDrained } = session;
   const outbox = createOutbox({
     client,
     source,
@@ -99,11 +100,12 @@ const createDelivery = ({ session, state, onSent, onSettled, fail }: DeliveryDep
 
 /** The collaborating parts of one source session, wired together. Starts nothing. */
 const createSessionParts = (d: SessionDeps) => {
-  const { client, source } = d;
+  const { client } = d;
   const state = createSessionState(d.initial.editor, d.online);
   // After close() a late refusal of the final flush is still worth showing, so errors skip the closed guard.
   const fail = (message: string): void => d.emit({ type: 'error', message });
   const timers = { setTimer: d.setTimer, clearTimer: d.clearTimer };
+  const source = createSourceName({ initial: d.source, ...timers });
 
   const emitOverlay = (enabled: boolean): void => {
     if (!state.closed()) d.emit({ type: 'overlayChanged', enabled });
@@ -117,7 +119,7 @@ const createSessionParts = (d: SessionDeps) => {
   const applyPlugin = (action: Action): void => dispatcher.dispatch(action);
   const read = (): ResyncSnapshot => ({ editor: state.editor(), online: state.online(), unsent: state.unsent() ?? imports.displaced() });
   const resync = createResync({ client, source, idleMs: d.idleMs, ...timers, read, applyRemote: (mapping) => applyPlugin({ type: 'resynced', mapping }) });
-  const { outbox, imports } = createDelivery({ session: d, state, onSent: (requestId, json) => applyPlugin({ type: 'sent', requestId, json }), onSettled: () => resync.update(), fail });
+  const { outbox, imports } = createDelivery({ session: d, source, state, onSent: (requestId, json) => applyPlugin({ type: 'sent', requestId, json }), onSettled: () => resync.update(), fail });
   const applyFetched = (action: Action): void => {
     state.setMappingAtDisconnect(null);
     applyPlugin(action);
@@ -132,7 +134,7 @@ const createSessionParts = (d: SessionDeps) => {
     fail,
   });
 
-  return { state, dispatcher, overlay, outbox, imports, reloader, resync, applyPlugin };
+  return { source, state, dispatcher, overlay, outbox, imports, reloader, resync, applyPlugin };
 };
 
 type Parts = ReturnType<typeof createSessionParts>;
@@ -211,6 +213,13 @@ const abandonReplaced = (p: Parts): boolean => {
   return lost;
 };
 
+/** The editor starts over under the new name, so a drag in progress never gets its end from there. */
+const rename = (p: Parts, from: string, to: string): boolean => {
+  const renamed = p.source.rename(from, to);
+  if (renamed && p.state.editor().dragging) p.applyPlugin({ type: 'dragEnd' });
+  return renamed;
+};
+
 const followOverlay = (p: Parts, overlayEnabled: boolean | undefined): void => {
   if (overlayEnabled !== undefined) p.overlay.follow(overlayEnabled);
 };
@@ -226,13 +235,14 @@ const applyStaleEcho = (p: Parts, overlayEnabled: boolean | undefined): void => 
 };
 
 /**
- * Everything bound to one OBS source. Nothing runs until commanded: begin() sends the selection and announces the state,
- * dispatch() may send via the throttled queue, close() flushes (or drains) to this source.
+ * Everything bound to one OBS source, whatever its name. Nothing runs until commanded: begin() sends the selection and
+ * announces the state, dispatch() may send via the throttled queue, close() flushes (or drains) to this source.
  */
 export const createSourceSession = (d: SessionDeps) => {
   const p = createSessionParts(d);
   return {
-    source: d.source,
+    source: p.source.current,
+    rename: (from: string, to: string): boolean => rename(p, from, to),
     getEditor: p.state.editor,
     getOverlayEnabled: p.overlay.enabled,
     dispatch: p.applyPlugin,
@@ -245,9 +255,7 @@ export const createSourceSession = (d: SessionDeps) => {
     applyRemote: (mapping: Mapping, overlayEnabled: boolean | undefined, requestId: string | null): void => applyRemote(p, mapping, overlayEnabled, requestId),
     applyStaleEcho: (overlayEnabled: boolean | undefined): void => applyStaleEcho(p, overlayEnabled),
     adoptOverlay: p.overlay.adopt,
-    sourceRenamed: p.overlay.sourceRenamed,
-    ownedOverlay: p.overlay.ownedSource,
-    disownOverlay: p.overlay.disown,
+    ownsOverlay: p.overlay.owned,
     applyImport: (mapping: Mapping): Promise<boolean> => importMapping(p, mapping),
     importing: p.imports.pending,
     close: (): boolean => close(p),

@@ -3,9 +3,7 @@ export const createOverlayClaims = () => {
   const sources = new Set<string>();
 
   return {
-    keep: (source: string | null): void => {
-      if (source !== null) sources.add(source);
-    },
+    keep: (source: string): void => void sources.add(source),
     /** True once per claim: the session opened for the source answers for it from then on. */
     take: (source: string): boolean => sources.delete(source),
     sourceRenamed: (from: string, to: string): void => {

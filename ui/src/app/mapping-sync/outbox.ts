@@ -1,13 +1,14 @@
 import type { Mapping } from '../../model/mapping';
-import type { ObsClient } from '../../obs/client';
+import type { ObsClient, VendorResult } from '../../obs/client';
 import { createSendQueue } from '../../editor/send-queue';
 import { canonicalJson } from '../../editor/state';
 import type { RequestIds } from './request-ids';
 import type { SessionState } from './session-state';
+import type { SourceName } from './source-name';
 
 export type OutboxDeps = {
   client: ObsClient;
-  source: string;
+  source: SourceName;
   state: SessionState;
   intervalMs: number;
   now: () => number;
@@ -22,9 +23,35 @@ export type OutboxDeps = {
   fail: (message: string) => void;
 };
 
+/** SetMapping that follows a rename, unless it was given up meanwhile. */
+const createWriter = ({ client, source, state, nextRequestId, onSent }: Pick<OutboxDeps, 'client' | 'source' | 'state' | 'nextRequestId' | 'onSent'>) => {
+  let epoch = 0;
+
+  return {
+    /** Rejecting (not resolving ok:false) tells the queue the connection is down: keep and resend later. */
+    write: async (m: Mapping): Promise<VendorResult<{}>> => {
+      if (!state.online()) throw new Error('offline');
+      const mine = epoch;
+      const requestId = nextRequestId();
+      if (!state.closed()) onSent(requestId, canonicalJson(m));
+      const r = await source.ask(
+        (name) => client.setMapping(name, m, requestId),
+        () => mine === epoch && state.online(),
+      );
+      // a transport failure can settle before the online flag flips: still keep the edit unsent
+      if (!r.ok && (r.transport === true || !state.online())) throw new Error(r.error);
+      return r;
+    },
+    giveUpUnanswered: (): void => {
+      epoch = epoch + 1;
+    },
+  };
+};
+
 /** Local edits on their way to the plugin: the send queue plus the newest mapping not yet answered. */
 export const createOutbox = (d: OutboxDeps) => {
   const { state } = d;
+  const writer = createWriter(d);
   let draining = false;
 
   const finishDrain = (): void => {
@@ -34,13 +61,7 @@ export const createOutbox = (d: OutboxDeps) => {
   };
 
   const send = async (m: Mapping) => {
-    // Rejecting (not resolving ok:false) tells the queue the connection is down: keep and resend later.
-    if (!state.online()) throw new Error('offline');
-    const requestId = d.nextRequestId();
-    if (!state.closed()) d.onSent(requestId, canonicalJson(m));
-    const r = await d.client.setMapping(d.source, m, requestId);
-    // a transport failure can settle before the online flag flips: still keep the edit unsent
-    if (!r.ok && (r.transport === true || !state.online())) throw new Error(r.error);
+    const r = await writer.write(m);
     if (state.unsent() === m) {
       state.setUnsent(null);
       d.onSettled();
@@ -58,6 +79,7 @@ export const createOutbox = (d: OutboxDeps) => {
 
   const discard = (): Mapping | null => {
     const dropped = state.unsent();
+    writer.giveUpUnanswered();
     queue.discard();
     state.setUnsent(null);
     return dropped;
@@ -71,10 +93,15 @@ export const createOutbox = (d: OutboxDeps) => {
     return draining;
   };
 
+  const reconnect = (): void => {
+    writer.giveUpUnanswered();
+    queue.onReconnect();
+  };
+
   return {
     submit,
     flush: (): void => queue.flush(),
-    reconnect: (): void => queue.onReconnect(),
+    reconnect,
     discard,
     release,
     finishDrain,

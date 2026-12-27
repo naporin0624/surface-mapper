@@ -54,19 +54,26 @@ const createReplacements = ({ store, events }: Pick<SelectionDeps, 'store' | 'ev
   };
 };
 
+const renamedPatch = ({ sources }: ObsSessionState, from: string, to: string): Pick<ObsSessionState, 'sources' | 'selectedSource'> => ({
+  selectedSource: to,
+  sources: sources.map((s) => (s.name === from ? { ...s, name: to } : s)),
+});
+
+const createAnnouncements = ({ store, events }: Pick<SelectionDeps, 'store' | 'events'>) => ({
+  emitSelected: (): void => events.emit({ type: 'selectedSourceChanged', source: store.get().selectedSource }),
+  emitSources: (): void => {
+    const { sources, sourcesError } = store.get();
+    events.emit({ type: 'sourcesChanged', sources, error: sourcesError });
+  },
+});
+
 /** The selected Mapping source: resolved from each list, remembered per scene collection when the user decides it. */
 export const createSelection = ({ storage, store, events }: SelectionDeps) => {
   const collection = createRememberedCollection({ storage, store });
   const replacements = createReplacements({ store, events });
+  const { emitSelected, emitSources } = createAnnouncements({ store, events });
   /** Chosen while paused: its collection is only known once the next list arrives. */
   let pick: string | null = null;
-
-  const emitSelected = (): void => events.emit({ type: 'selectedSourceChanged', source: store.get().selectedSource });
-
-  const emitSources = (): void => {
-    const { sources, sourcesError } = store.get();
-    events.emit({ type: 'sourcesChanged', sources, error: sourcesError });
-  };
 
   const decide = (name: string): void => {
     const held = store.get().paused;
@@ -103,14 +110,18 @@ export const createSelection = ({ storage, store, events }: SelectionDeps) => {
     emitSelected();
   };
 
-  const rename = (from: string, to: string): void => {
-    replacements.rename(from, to);
-    const { selectedSource, sources } = store.get();
-    if (selectedSource !== from) return;
+  const renameSelected = (from: string, to: string): void => {
+    if (store.get().selectedSource !== from) return;
     decide(to);
-    store.patch({ selectedSource: to, sources: sources.map((s) => (s.name === from ? { ...s, name: to } : s)) });
+    store.patch(renamedPatch(store.get(), from, to));
     emitSelected();
     emitSources();
+  };
+
+  const rename = (from: string, to: string): void => {
+    replacements.rename(from, to);
+    renameSelected(from, to);
+    events.emit({ type: 'sourceRenamed', from, to });
   };
 
   return { applyList, select, rename, collection };

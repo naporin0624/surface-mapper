@@ -625,12 +625,12 @@ describe('createObsSession', () => {
       expect(made.events).toContainEqual({ type: 'selectedSourceChanged', source: 'Wall' });
     });
 
-    it('ignores a rename of anything else', async () => {
+    it('only passes on a rename of anything else', async () => {
       const made = await chosen();
       made.session.renameSource('Other', 'Wall');
       expect(made.session.getState().selectedSource).toBe('Map');
       expect(memoriesOf(made.storage)).toEqual(inDefaultObs({ A: 'Map' }));
-      expect(made.events).toEqual([]);
+      expect(made.events).toEqual([{ type: 'sourceRenamed', from: 'Other', to: 'Wall' }]);
     });
 
     it('selecting null keeps the memory', async () => {

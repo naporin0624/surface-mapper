@@ -3,10 +3,11 @@ import type { ObsClient } from '../../obs/client';
 import { canonicalJson } from '../../editor/state';
 import { EMPTY_RESPONSE } from '../../i18n/localize-error';
 import type { SessionState } from './session-state';
+import type { SourceName } from './source-name';
 
 export type ImportsDeps = {
   client: ObsClient;
-  source: string;
+  source: SourceName;
   state: SessionState;
   /** Sends an edit an import had displaced from the outbox. */
   restore: (edit: Mapping) => void;
@@ -74,7 +75,10 @@ const createCheck = ({ client, source, state, fail }: Pick<ImportsDeps, 'client'
     invalidate();
     const mine = token;
     if (state.unsent() !== null) return { copy: null, error: EMPTY_RESPONSE };
-    const r = await client.getMapping(source);
+    const r = await source.ask(
+      (name) => client.getMapping(name),
+      () => mine === token && state.online(),
+    );
     if (mine !== token || !state.online()) return null;
     if (r.ok) return { copy: r.mapping, error: EMPTY_RESPONSE };
     if (r.transport !== true) return { copy: null, error: r.error };
@@ -127,8 +131,12 @@ export const createImports = (d: ImportsDeps) => {
   let order = 0;
 
   const deliver = async (w: Waiting): Promise<void> => {
-    const r = await d.client.setMapping(d.source, w.mapping);
-    if (!waiting.all().includes(w)) return;
+    const isWaiting = (): boolean => waiting.all().includes(w);
+    const r = await d.source.ask(
+      (name) => d.client.setMapping(name, w.mapping),
+      () => isWaiting() && d.state.online(),
+    );
+    if (!isWaiting()) return;
     if (r.ok) accept([w]);
     else refuse([w], r.error);
     settle(true);

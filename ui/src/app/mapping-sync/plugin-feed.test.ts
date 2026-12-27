@@ -14,10 +14,9 @@ const feedWith = () => {
       return () => undefined;
     },
     onOverlayChanged: () => () => undefined,
-    onInputRenamed: () => () => undefined,
   } as unknown as ObsClient;
   const onMapping = vi.fn();
-  const feed = createPluginFeed({ client, onMapping, onOverlay: vi.fn(), onRenamed: vi.fn() });
+  const feed = createPluginFeed({ client, onMapping, onOverlay: vi.fn() });
   feed.watch();
   return { feed, onMapping, fire: (id: string | null) => fire('Map', mapping, undefined, id) };
 };

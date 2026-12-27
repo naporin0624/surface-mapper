@@ -33,6 +33,10 @@ const resume = (session: ObsSession, sync: MappingSync, set: Setter, e: Extract<
 
 const followConnection = (session: ObsSession, sync: MappingSync, open: boolean): void => (open ? reloadCatalog(session)() : sync.goOffline());
 
+const closeUnselected = (sync: MappingSync, source: string | null): void => {
+  if (source === null) sync.close();
+};
+
 const followSession =
   (session: ObsSession, sync: MappingSync, set: Setter) =>
   (e: ObsSessionEvent): void => {
@@ -43,9 +47,10 @@ const followSession =
         return reportDiscarded(set, sync.abandonAll());
       case 'sourcesRecreated':
         return reportDiscarded(set, sync.abandonReplaced(e.names));
+      case 'sourceRenamed':
+        return sync.renameSource(e.from, e.to);
       case 'selectedSourceChanged':
-        if (e.source === null) sync.close();
-        return;
+        return closeUnselected(sync, e.source);
       case 'listSettled':
         return resume(session, sync, set, e);
       case 'paused':
