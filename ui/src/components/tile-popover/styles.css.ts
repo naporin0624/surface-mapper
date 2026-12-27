@@ -18,4 +18,4 @@ const cellBase = css.raw({
 export const cellCls = css(cellBase);
 export const filledCellCls = css(cellBase, { bg: 'accent.base', color: 'text.onAccent', borderStyle: 'solid', borderColor: 'bg.canvas' });
 export const noteCls = css({ margin: '0', color: 'text.muted', '&:not(:empty)': { marginTop: '2' } });
-export const actionsCls = css({ display: 'flex', justifyContent: 'flex-end' });
+export const actionsCls = css({ display: 'flex', justifyContent: 'flex-end', '& [data-pending]': { opacity: 0.5, cursor: 'not-allowed' } });

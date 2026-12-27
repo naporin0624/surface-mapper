@@ -49,13 +49,14 @@ const Note = ({ id, text }: { id: string; text: string }) => (
   </p>
 );
 
-type ApplyRowProps = { noRoom: boolean; onApply: () => void };
+type ApplyRowProps = { noRoom: boolean; noteId: string; onApply: () => void };
 
-const ApplyRow = ({ noRoom, onApply }: ApplyRowProps) => {
+/** Pending rather than disabled, so a button that gets focus as the gap commits keeps it. */
+const ApplyRow = ({ noRoom, noteId, onApply }: ApplyRowProps) => {
   const t = useT();
   return (
     <div className={actionsCls}>
-      <Button variant="primary" isDisabled={noRoom} onPress={onApply}>
+      <Button variant="primary" isPending={noRoom} aria-describedby={noRoom ? noteId : undefined} onPress={onApply}>
         {t.tileApply}
       </Button>
     </div>
@@ -133,7 +134,7 @@ const GridForm = ({ count, canvas, onApply }: GridFormProps) => {
         <Preview cells={cells} count={count} canvas={canvas} label={t.tilePreview(grid.cols, grid.rows)} />
         <Note id={noteId} text={gridNote(t, noRoom, overflow)} />
       </div>
-      <ApplyRow noRoom={noRoom} onApply={() => onApply(grid)} />
+      <ApplyRow noRoom={noRoom} noteId={noteId} onApply={() => onApply(grid)} />
     </>
   );
 };
@@ -178,7 +179,7 @@ const LineForm = ({ count, direction, canvas, onApply }: LineFormProps) => {
         <Preview cells={cells} count={count} canvas={canvas} label={t.tilePreview(grid.cols, grid.rows)} />
         <Note id={noteId} text={noRoom ? t.tileNoRoom : ''} />
       </div>
-      <ApplyRow noRoom={noRoom} onApply={() => onApply(line)} />
+      <ApplyRow noRoom={noRoom} noteId={noteId} onApply={() => onApply(line)} />
     </>
   );
 };
