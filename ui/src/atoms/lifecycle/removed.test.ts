@@ -4,8 +4,8 @@ import type { Mapping } from '../../model/mapping';
 import { fakeObs, mapping, withCollections } from '../../test/fake-obs';
 import { recordNotices } from '../../test/notices';
 import { buildStore, settle } from '../../test/store-harness';
-import { activateMappingAtom, importAtom, mappingViewAtom, setOverlayAtom } from '../mapping';
-import { loadGenerationAtom, selectedSourceAtom, selectSourceAtom } from '../session';
+import { activateMappingAtom, importAtom, importTargetAtom, mappingViewAtom, setOverlayAtom } from '../mapping';
+import { selectedSourceAtom, selectSourceAtom } from '../session';
 import { lifecycleAtom } from '.';
 
 const RETRY_MS = 5000;
@@ -105,7 +105,7 @@ describe('a Mapping removed while disconnected', () => {
   it('fails the import it had not answered', async () => {
     const { obs, store, sources, drop, reconnect, asked, notices, noAnswer } = await opened();
     obs.setMapping.mockImplementationOnce(never);
-    const outcome = store.set(importAtom, { source: 'Map', generation: store.get(loadGenerationAtom) }, mapping(70));
+    const outcome = store.set(importAtom, store.get(importTargetAtom)('Map'), mapping(70));
     await settle();
     drop();
     delete sources['Map'];

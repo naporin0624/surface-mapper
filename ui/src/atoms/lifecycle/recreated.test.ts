@@ -4,8 +4,8 @@ import type { Mapping } from '../../model/mapping';
 import { fakeObs, mapping, withCollections, type FakeObs } from '../../test/fake-obs';
 import { recordNotices } from '../../test/notices';
 import { buildStore, settle } from '../../test/store-harness';
-import { activateMappingAtom, importAtom, mappingViewAtom, setOverlayAtom } from '../mapping';
-import { loadGenerationAtom, selectSourceAtom } from '../session';
+import { activateMappingAtom, importAtom, importTargetAtom, mappingViewAtom, setOverlayAtom } from '../mapping';
+import { selectSourceAtom } from '../session';
 import { lifecycleAtom } from '.';
 
 const RETRY_MS = 5000;
@@ -56,7 +56,7 @@ const importOverQueuedEdit = (made: Made) => {
   edit(30);
   edit(40);
   obs.setMapping.mockImplementationOnce(never);
-  return store.set(importAtom, { source: 'Map', generation: store.get(loadGenerationAtom) }, mapping(70));
+  return store.set(importAtom, store.get(importTargetAtom)('Map'), mapping(70));
 };
 
 describe('a Mapping recreated under the same name', () => {

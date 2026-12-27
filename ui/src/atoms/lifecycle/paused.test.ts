@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { messagesAtom } from '../../i18n/messages-atom';
 import { fakeObs, mapping, withCollections, type Collections, type FakeObs } from '../../test/fake-obs';
 import { buildStore, memoryStorage, settle } from '../../test/store-harness';
-import { activateMappingAtom, dispatchAtom, importAtom, mappingViewAtom, retryLoadAtom, setOverlayAtom } from '../mapping';
+import { activateMappingAtom, dispatchAtom, importAtom, importTargetAtom, mappingViewAtom, retryLoadAtom, setOverlayAtom } from '../mapping';
 import { connectAtom, reloadSourcesAtom, selectedSourceAtom, selectSourceAtom } from '../session';
 import { recordNotices } from '../../test/notices';
 import { lifecycleAtom } from '.';
@@ -70,7 +70,7 @@ describe('while paused', () => {
       const made = await opened();
       made.obs.startCollectionChange();
       made.world.moveTo('B');
-      expect(await made.store.set(importAtom, { source: 'Map', generation: 0 }, mapping(70))).toBe(false);
+      expect(await made.store.set(importAtom, made.store.get(importTargetAtom)('Map'), mapping(70))).toBe(false);
       expect(made.obs.setMapping).not.toHaveBeenCalled();
       expect(made.toasts()).toEqual([made.t().errorImportChecking]);
     });
@@ -78,7 +78,7 @@ describe('while paused', () => {
     it('is refused right after a reconnect', async () => {
       const made = await opened();
       const list = await reconnectWithoutList(made, ['Map']);
-      expect(await made.store.set(importAtom, { source: 'Map', generation: 0 }, mapping(70))).toBe(false);
+      expect(await made.store.set(importAtom, made.store.get(importTargetAtom)('Map'), mapping(70))).toBe(false);
       expect(made.obs.setMapping).not.toHaveBeenCalled();
       expect(made.toasts()).toEqual([made.t().errorImportChecking]);
       await list.release();
@@ -88,7 +88,7 @@ describe('while paused', () => {
       const made = await opened();
       const reply = Promise.withResolvers<{ ok: true }>();
       made.obs.setMapping.mockReturnValueOnce(reply.promise);
-      const importing = made.store.set(importAtom, { source: 'Map', generation: 0 }, mapping(70));
+      const importing = made.store.set(importAtom, made.store.get(importTargetAtom)('Map'), mapping(70));
       made.obs.startCollectionChange();
       made.obs.getMapping.mockClear();
       reply.resolve({ ok: true });

@@ -42,6 +42,7 @@ const createReplacements = ({ store, events }: Pick<SelectionDeps, 'store' | 'ev
   };
 
   return {
+    uuids: identity.uuids,
     /** True when the selected source was replaced since the last list. */
     follow: (uuids: Listing['uuids'], switched: boolean): boolean => {
       announce(identity.follow({ uuids, switched, interrupted: store.get().paused }));
@@ -100,7 +101,7 @@ export const createSelection = ({ storage, store, events }: SelectionDeps) => {
     const recreated = replacements.follow(listing.uuids, switched);
     const patch = listPatch({ state, result, switched, pick, remembered: collection.recall() });
     const origin = { url: state.settings.url, collection: collection.current()?.name ?? null };
-    const next = store.patch({ ...patch, ...resumePatch(state, switched, recreated), origin });
+    const next = store.patch({ ...patch, ...resumePatch(state, switched, recreated), origin, uuids: replacements.uuids() });
     settlePick(result, next.selectedSource);
     const reselected = next.selectedSource !== state.selectedSource;
     if (reselected) emitSelected();
@@ -125,6 +126,7 @@ export const createSelection = ({ storage, store, events }: SelectionDeps) => {
 
   const rename = (from: string, to: string): void => {
     replacements.rename(from, to);
+    store.patch({ uuids: replacements.uuids() });
     renameSelected(from, to);
     events.emit({ type: 'sourceRenamed', from, to });
   };
