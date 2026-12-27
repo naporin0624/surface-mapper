@@ -106,6 +106,7 @@ export const createChangeGate = ({ store, events, catalog, selection, setTimer, 
       changedSinceConnect = true;
       change.end();
       selection.collection.announce();
+      catalog.invalidate();
       pause();
     },
     /** The next connection starts clean; answers from this one are stale. */

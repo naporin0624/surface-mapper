@@ -64,16 +64,35 @@ const createSourcesCatalog = (d: CatalogDeps) => {
 
 const createInputsCatalog = (d: CatalogDeps) => {
   let latest = 0;
+  /** Whether the last list may belong to another collection or OBS than the next one. */
+  let outdated = false;
+
+  const settle = (inputs: string[] | null): void => {
+    if (inputs === null) retry.next();
+    else retry.reset();
+    if (inputs === null && !outdated) return;
+    outdated = false;
+    d.onInputs(inputs ?? []);
+  };
+
+  const request = async (): Promise<void> => {
+    latest = latest + 1;
+    const mine = latest;
+    const inputs = await d.client().listInputs();
+    if (mine === latest) settle(inputs);
+  };
+
+  const retry = createListRetry({ retry: () => void request(), setTimer: d.setTimer, clearTimer: d.clearTimer });
 
   return {
-    reload: async (): Promise<void> => {
-      latest = latest + 1;
-      const mine = latest;
-      const inputs = await d.client().listInputs();
-      if (mine === latest) d.onInputs(inputs);
+    reload: (): Promise<void> => {
+      retry.reset();
+      return request();
     },
     invalidate: (): void => {
       latest = latest + 1;
+      outdated = true;
+      retry.reset();
     },
   };
 };
@@ -84,7 +103,7 @@ export const createCatalog = (d: CatalogDeps) => {
   const inputs = createInputsCatalog(d);
   let disposed = false;
 
-  /** Makes every answer still on its way stale and cancels the scheduled retry. */
+  /** Makes every answer still on its way stale and cancels the scheduled retries; the lists are to be asked for anew. */
   const invalidate = (): void => {
     sources.invalidate();
     inputs.invalidate();
