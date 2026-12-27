@@ -131,7 +131,7 @@ export const MaskFields = ({ surface, shapeEdit, dispatch }: FieldProps & { shap
   const t = useT();
   const editing = shapeEdit?.surfaceId === surface.id;
   return (
-    <div className={maskCls}>
+    <div role="group" aria-label={t.maskHeading} className={maskCls}>
       <FieldRow label={t.maskHeading} labelPlacement="side" labelElement="span">
         <div className={fitCls}>
           <ButtonGroup
