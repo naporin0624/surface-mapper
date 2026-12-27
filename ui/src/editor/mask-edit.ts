@@ -33,6 +33,17 @@ export const moveMask = (m: Mask, dx: number, dy: number): Mask => {
   }
 };
 
+const maskValues = (m: Mask): readonly number[] => {
+  switch (m.type) {
+    case 'ellipse':
+      return [m.x, m.y, m.width, m.height];
+    case 'polygon':
+      return m.points.flat();
+  }
+};
+
+export const isFiniteMask = (m: Mask): boolean => maskValues(m).every(Number.isFinite);
+
 export const moveVertex = (m: PolygonMask, i: number, to: Point): PolygonMask => ({ ...m, points: m.points.map((p, k) => (k === i ? to : p)) });
 
 export const insertVertex = (m: PolygonMask, edge: number, at: Point): PolygonMask =>

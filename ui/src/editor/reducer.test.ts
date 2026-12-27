@@ -1076,3 +1076,40 @@ describe('setSources', () => {
     expect(reducer(d, { type: 'setSources', surfaceIds: ['a'], source: 'cam-B' })).toBe(d);
   });
 });
+
+describe('non-finite mask', () => {
+  const start = () => initialEditorState(mk(surf('a', 0, 0)));
+  const bad: readonly Mask[] = [NaN, Infinity, -Infinity].flatMap((v): Mask[] => [
+    {
+      type: 'polygon',
+      points: [
+        [v, 0],
+        [1, 0],
+        [1, 1],
+      ],
+    },
+    {
+      type: 'polygon',
+      points: [
+        [0, 0],
+        [1, v],
+        [1, 1],
+      ],
+    },
+    { type: 'ellipse', x: v, y: 0, width: 1, height: 1 },
+    { type: 'ellipse', x: 0, y: v, width: 1, height: 1 },
+    { type: 'ellipse', x: 0, y: 0, width: v, height: 1 },
+    { type: 'ellipse', x: 0, y: 0, width: 1, height: v },
+  ]);
+
+  it.each(bad)('setMask and dragMask ignore %j', (mask) => {
+    const s = start();
+    expect(reducer(s, { type: 'setMask', surfaceId: 'a', mask })).toBe(s);
+    expect(reducer(s, { type: 'dragMask', surfaceId: 'a', mask })).toBe(s);
+  });
+
+  it('dragMask still applies a finite mask', () => {
+    const mask: Mask = { type: 'ellipse', x: -0.5, y: 0, width: 2, height: 1 };
+    expect(reducer(start(), { type: 'dragMask', surfaceId: 'a', mask }).mapping.surfaces[0]?.mask).toEqual(mask);
+  });
+});

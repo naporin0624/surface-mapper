@@ -4,7 +4,7 @@ import { Button } from '@naporin0624/ui/button';
 import { ButtonGroup, type ButtonGroupOption } from '@naporin0624/ui/button-group';
 import { FieldRow } from '@naporin0624/ui/field-row';
 import { NumberField } from '@naporin0624/ui/number-field';
-import { initialMask, maskKind, moveVertex, type MaskKind } from '../../editor/mask-edit';
+import { initialMask, isFiniteMask, maskKind, moveVertex, type MaskKind } from '../../editor/mask-edit';
 import type { UiAction } from '../../editor/reducer';
 import type { ShapeEdit } from '../../editor/state';
 import { maskToPx } from '../../geometry/mask';
@@ -28,18 +28,21 @@ const EllipseFields = ({ surface, mask, dispatch }: FieldProps & { mask: Ellipse
   const bounds = boundsOf(surface);
   const rangeId = useId();
   const px = maskToPx(mask, bounds) as EllipseMask;
+  // a typed px value is divided by the side, so a flat side takes no input
+  const flatX = bounds.width === 0;
+  const flatY = bounds.height === 0;
   const set = (patch: Partial<EllipseMask>): void => {
     const next = { ...mask, ...patch };
-    if (!(next.width > 0 && next.height > 0 && Number.isFinite(next.width + next.height + next.x + next.y))) return;
+    if (!(next.width > 0 && next.height > 0 && isFiniteMask(next))) return;
     dispatch({ type: 'setMask', surfaceId: surface.id, mask: next });
   };
   return (
     <>
       <div role="group" aria-label={t.maskEllipse} className={gridCls}>
-        <NumberField labelPlacement="side" label="X" value={px.x} onCommit={(x) => set({ x: x / bounds.width })} />
-        <NumberField labelPlacement="side" label="Y" value={px.y} onCommit={(y) => set({ y: y / bounds.height })} />
-        <NumberField labelPlacement="side" label="W" value={px.width} onCommit={(width) => set({ width: width / bounds.width })} aria-describedby={rangeId} />
-        <NumberField labelPlacement="side" label="H" value={px.height} onCommit={(height) => set({ height: height / bounds.height })} aria-describedby={rangeId} />
+        <NumberField labelPlacement="side" label="X" value={px.x} onCommit={(x) => set({ x: x / bounds.width })} isDisabled={flatX} />
+        <NumberField labelPlacement="side" label="Y" value={px.y} onCommit={(y) => set({ y: y / bounds.height })} isDisabled={flatY} />
+        <NumberField labelPlacement="side" label="W" value={px.width} onCommit={(width) => set({ width: width / bounds.width })} isDisabled={flatX} aria-describedby={rangeId} />
+        <NumberField labelPlacement="side" label="H" value={px.height} onCommit={(height) => set({ height: height / bounds.height })} isDisabled={flatY} aria-describedby={rangeId} />
       </div>
       <p id={rangeId} className={rangesCls}>
         {t.fieldRangeAbove(['W', 'H'], 0)}
@@ -62,8 +65,8 @@ const VertexFields = ({ surface, mask, index, dispatch }: FieldProps & { mask: P
         {t.maskVertexHeading(index + 1)}
       </h3>
       <div role="group" aria-labelledby={headingId} className={gridCls}>
-        <NumberField labelPlacement="side" label="X" value={point[0]} onCommit={(x) => set([x / bounds.width, unit[1]])} />
-        <NumberField labelPlacement="side" label="Y" value={point[1]} onCommit={(y) => set([unit[0], y / bounds.height])} />
+        <NumberField labelPlacement="side" label="X" value={point[0]} onCommit={(x) => set([x / bounds.width, unit[1]])} isDisabled={bounds.width === 0} />
+        <NumberField labelPlacement="side" label="Y" value={point[1]} onCommit={(y) => set([unit[0], y / bounds.height])} isDisabled={bounds.height === 0} />
       </div>
     </>
   );

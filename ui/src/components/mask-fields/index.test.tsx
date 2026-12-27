@@ -178,3 +178,27 @@ describe('MaskFields ellipse range', () => {
     expect(screen.getByRole('spinbutton', { name: 'X' }).getAttribute('aria-describedby')).toBeNull();
   });
 });
+
+describe('MaskFields on a flat surface', () => {
+  const vertex: ShapeEdit = { surfaceId: 'a', vertex: 0 };
+  const mountSized = (mask: Mask, width: number, height: number, shapeEdit: ShapeEdit | null) =>
+    render(<MaskFields surface={{ ...surf('a', 0, 0, width, height), mask }} shapeEdit={shapeEdit} dispatch={vi.fn()} />);
+  const disabled = (name: string): boolean => screen.getByRole<HTMLInputElement>('spinbutton', { name }).disabled;
+
+  it('disables only vertex X at width 0', () => {
+    mountSized(polygon, 0, 500, vertex);
+    expect([disabled('X'), disabled('Y')]).toEqual([true, false]);
+  });
+  it('disables only vertex Y at height 0', () => {
+    mountSized(polygon, 500, 0, vertex);
+    expect([disabled('X'), disabled('Y')]).toEqual([false, true]);
+  });
+  it('disables only the ellipse X and W at width 0', () => {
+    mountSized(ellipse, 0, 500, null);
+    expect(['X', 'W', 'Y', 'H'].map(disabled)).toEqual([true, true, false, false]);
+  });
+  it('disables only the ellipse Y and H at height 0', () => {
+    mountSized(ellipse, 500, 0, null);
+    expect(['X', 'W', 'Y', 'H'].map(disabled)).toEqual([false, false, true, true]);
+  });
+});
