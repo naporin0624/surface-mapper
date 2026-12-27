@@ -111,6 +111,8 @@ export const ja = {
   cornerBottomRight: '右下',
   cornerBottomLeft: '左下',
   cornerHeading: (name: string) => `${name}の角`,
+  cornerNotConvex: '角の順番が入れ替わっているか、角が内側にへこんでいるため、映像が正しく映りません。',
+  cornerDegenerate: '角が重なっているか、3 つの角が一直線に並んでいるため、映像が正しく映りません。',
   boundsHeading: '位置とサイズ',
   cropHeading: '切り抜き',
   maskHeading: '形',

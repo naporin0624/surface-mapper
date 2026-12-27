@@ -174,3 +174,50 @@ describe('CornerFields Tab stop', () => {
     expect(document.activeElement).toBe(radio('なし'));
   });
 });
+
+describe('CornerFields shape warning', () => {
+  const notConvex = '角の順番が入れ替わっているか、角が内側にへこんでいるため、映像が正しく映りません。';
+  const degenerate = '角が重なっているか、3 つの角が一直線に並んでいるため、映像が正しく映りません。';
+  const described = (label: string, description: string) => within(screen.getByRole('group', { name: '左上の角' })).getByRole('spinbutton', { name: label, description });
+  const retype = async (user: ReturnType<typeof userEvent.setup>, value: string) => {
+    await user.click(field('左上の角', 'X'));
+    await user.keyboard(`{Control>}a{/Control}${value}{Enter}`);
+  };
+
+  it('says nothing, in a status element that is already there, for a normal quad', async () => {
+    const user = mount();
+    await user.click(radio('左上'));
+    expect(screen.getByRole('status').textContent).toBe('');
+    expect(described('X', '')).toBeTruthy();
+    expect(described('Y', '')).toBeTruthy();
+  });
+
+  it('announces a non-convex quad and describes X and Y, until the value is fixed', async () => {
+    const user = mount();
+    await user.click(radio('左上'));
+    const status = screen.getByRole('status');
+    await retype(user, '200');
+    expect(screen.getByRole('status')).toBe(status);
+    expect(status.textContent).toBe(notConvex);
+    expect(described('X', notConvex)).toBeTruthy();
+    expect(described('Y', notConvex)).toBeTruthy();
+    await retype(user, '10');
+    expect(status.textContent).toBe('');
+    expect(described('X', '')).toBeTruthy();
+    expect(described('Y', '')).toBeTruthy();
+  });
+
+  it('says a different sentence for a degenerate quad', async () => {
+    const user = mount();
+    await user.click(radio('左上'));
+    await retype(user, '110');
+    expect(screen.getByRole('status').textContent).toBe(degenerate);
+  });
+
+  it('shows the warning with no corner chosen', () => {
+    const [, topRight, bottomRight, bottomLeft] = surface.corners;
+    mount({ mapping: mapOf({ ...surface, corners: [[200, 20], topRight, bottomRight, bottomLeft] }) });
+    expect(isChecked('なし')).toBe(true);
+    expect(screen.getByRole('status').textContent).toBe(notConvex);
+  });
+});
