@@ -47,6 +47,12 @@ describe('TilePopover form', () => {
     await retype(user, '行', '2');
     expect(cellLabels(dialog)).toEqual(['1', '2', '3', '', '', '']);
   });
+  it('gives a filled cell one border colour and one border style', async () => {
+    const { dialog } = await open(3);
+    const names = [...(within(dialog).getByRole('img').firstElementChild?.classList ?? [])];
+    expect(names.filter((name) => name.startsWith('bd-c_'))).toEqual(['bd-c_bg.canvas']);
+    expect(names.filter((name) => name.startsWith('border-style_'))).toEqual(['border-style_solid']);
+  });
   it('says how many surfaces will not fit', async () => {
     const { user } = await open(3);
     await retype(user, '列', '2');

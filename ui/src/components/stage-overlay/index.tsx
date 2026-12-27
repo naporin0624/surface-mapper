@@ -13,7 +13,7 @@ import { quadWarning, type QuadWarning } from '../../geometry/quad';
 import type { Mapping, Point, Surface } from '../../model/mapping';
 import { StageGroupFrame } from '../stage-group-frame';
 import { StageMaskHandles } from '../stage-mask-handles';
-import { outlineCls, selectedCls, movableCls, lockedCls, hiddenCls, warnCls, handleCls, handleOnCls, gridLineCls, guideLineCls, warnTextCls } from './styles.css';
+import { outlineCls, selectedCls, movableCls, lockedCls, hiddenCls, warnCls, handleCls, gridLineCls, guideLineCls, warnTextCls } from './styles.css';
 
 const HANDLE_PX = 10;
 const MIN_GRID_STAGE_PX = 4;
@@ -95,7 +95,7 @@ const Handles = ({ surface, selection, scale, drag }: SurfaceProps & { selection
             y={p[1] - size / 2}
             width={size}
             height={size}
-            className={`${handleCls} ${on ? handleOnCls : ''}`}
+            className={handleCls({ selected: on })}
             vectorEffect="non-scaling-stroke"
             onPointerDown={(e) => drag.onCornerDown(e, surface.id, i as CornerIndex)}
           />
