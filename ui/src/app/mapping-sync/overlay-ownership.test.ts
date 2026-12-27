@@ -245,4 +245,52 @@ describe('the overlay this dock turned on', () => {
       expect(obs.shown()).toEqual(['Map']);
     });
   });
+
+  describe('when the dock moves to another OBS that has a Mapping of the same name', () => {
+    /** `Map` is shown there too, by someone else. */
+    const moved = async (sync: MappingSync): Promise<void> => {
+      sync.goOffline();
+      sync.abandonOrigin();
+      await sync.reconnect();
+    };
+
+    it('leaves the overlay of that Mapping alone', async () => {
+      const obs = obsWith('Map', 'Other');
+      const { sync } = await mountShown(obs);
+      await moved(sync);
+      await open(sync, 'Map');
+      expect(sync.getState().overlayEnabled).toBe(true);
+      await open(sync, 'Other');
+      expect(obs.shown()).toEqual(['Map']);
+    });
+
+    it('forgets the overlays left from an earlier scene collection too', async () => {
+      const obs = obsWith('Map', 'Other');
+      const { sync } = await mountShown(obs);
+      sync.goOffline();
+      sync.abandonAll();
+      await sync.reconnect();
+      await open(sync, 'Other');
+      await moved(sync);
+      await open(sync, 'Map');
+      await open(sync, 'Other');
+      expect(obs.shown()).toEqual(['Map']);
+    });
+
+    it('sends nothing for the Mappings left before', async () => {
+      const obs = obsWith('Map', 'Other');
+      const { sync } = await mountShown(obs);
+      obs.setOverlay.mockResolvedValueOnce({ ok: false, error: 'not ready', notReady: true } as never);
+      sync.setOverlay(false);
+      await settle();
+      sync.goOffline();
+      sync.dispatch({ type: 'setGrid', size: 30 });
+      await open(sync, 'Other');
+      obs.setOverlay.mockClear();
+      expect(sync.abandonOrigin()).toBe(true);
+      await sync.reconnect();
+      await vi.advanceTimersByTimeAsync(5000);
+      expect(obs.setOverlay).not.toHaveBeenCalled();
+    });
+  });
 });

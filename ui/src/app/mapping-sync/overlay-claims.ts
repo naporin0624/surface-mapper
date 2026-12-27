@@ -6,6 +6,7 @@ export const createOverlayClaims = () => {
     keep: (source: string): void => void sources.add(source),
     /** True once per claim: the session opened for the source answers for it from then on. */
     take: (source: string): boolean => sources.delete(source),
+    forgetAll: (): void => sources.clear(),
     sourceRenamed: (from: string, to: string): void => {
       if (sources.delete(from)) sources.add(to);
     },
