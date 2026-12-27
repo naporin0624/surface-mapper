@@ -12,7 +12,7 @@ import type { Messages } from '../../i18n/messages';
 import { useT } from '../../i18n/use-t';
 import { hiddenByAncestor } from '../../model/visibility';
 import { treeCls } from './styles.css';
-import { selectionOfKeys } from './selection';
+import { dropUnshown, selectionOfKeys, shownIds } from './selection';
 import { dropActionFor, dropOperationFor } from './tree-dnd';
 
 type Props = { mapping: Mapping; selection: Selection; dispatch: Dispatch<UiAction> };
@@ -98,7 +98,10 @@ export const LayerTree = ({ mapping, selection, dispatch }: Props) => {
         aria-label={t.layersHeading}
         nodes={treeNodesOf(mapping.layers, view)}
         selectedKeys={selectedOf(selection)}
-        onSelectionChange={(keys) => dispatch({ type: 'select', selection: selectionOfKeys(mapping, keys) })}
+        onSelectionChange={(keys) => {
+          dropUnshown(keys, shownIds(mapping.layers, collapsed));
+          dispatch({ type: 'select', selection: selectionOfKeys(mapping, keys) });
+        }}
         expandedKeys={expanded}
         onExpandedChange={(next) => mapping.groups.filter((g) => next.has(g.id) !== expanded.has(g.id)).forEach((g) => toggleCollapsed(g.id))}
         reorder={reorderOf(view)}
