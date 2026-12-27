@@ -4,7 +4,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import userEvent from '@testing-library/user-event';
 import { Provider, createStore } from 'jotai';
 import { localeAtom, type Locale } from '../../i18n/locale';
+import { reducer } from '../../editor/reducer';
+import { initialEditorState } from '../../editor/state';
 import type { TileTarget } from '../../editor/tile-group';
+import { mapOf } from '../../geometry/fixtures';
 import { Toolbar } from '.';
 import { GridIcon } from '@naporin0624/ui/icons';
 import { glyph, glyphOf } from '../../test/glyph';
@@ -352,5 +355,24 @@ describe('Toolbar while the overlay cannot be sent', () => {
     expect(overlay.getAttribute('aria-pressed')).toBe('true');
     await userEvent.click(overlay);
     expect(onToggle).not.toHaveBeenCalled();
+  });
+});
+
+describe('Toolbar grid range', () => {
+  it('ties the visible range to the field', () => {
+    showView(false);
+    const range = screen.getByText('0 より大きく 1024 以下');
+    expect(screen.getByRole('spinbutton', { name: 'グリッド' }).getAttribute('aria-describedby')).toBe(range.id);
+  });
+  it.each([
+    [0, 10],
+    [-5, 10],
+    [0.001, 0.001],
+    [1024, 1024],
+    [1024.001, 10],
+    [2000, 10],
+  ])('states the range the editor accepts: %d leaves the grid at %d', (size, kept) => {
+    const from = initialEditorState({ ...mapOf(), grid: { size: 10 } });
+    expect(reducer(from, { type: 'setGrid', size }).mapping.grid.size).toBe(kept);
   });
 });

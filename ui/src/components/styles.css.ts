@@ -28,3 +28,6 @@ export const barCls = css({ paddingInline: '2', paddingBlock: '1', bg: 'bg.surfa
 
 // ButtonGroup shares its parent's width between the options; this keeps them as compact as their names.
 export const fitCls = css({ width: '[fit-content]', maxWidth: 'full' });
+
+// The values the number fields next to it accept.
+export const rangesCls = css({ display: 'flex', flexWrap: 'wrap', columnGap: '3', margin: '0', color: 'text.muted' });

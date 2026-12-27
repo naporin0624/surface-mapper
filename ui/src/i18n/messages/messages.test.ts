@@ -32,3 +32,15 @@ describe('bulk source', () => {
     expect([ja.bulkMixed(2), en.bulkMixed(2)]).toEqual(['混在 (2種)', 'Mixed (2)']);
   });
 });
+
+describe('number ranges', () => {
+  it('joins the labels that share a range', () => {
+    expect([ja.fieldRange(['X', 'Y'], 0, 1), en.fieldRange(['X', 'Y'], 0, 1)]).toEqual(['X・Y: 0〜1', 'X, Y: 0–1']);
+    expect([ja.fieldRangeAbove(['W', 'H'], 0), en.fieldRangeAbove(['W', 'H'], 0)]).toEqual(['W・H: 0 より大きい値', 'W, H: more than 0']);
+    expect([ja.fieldRangeFrom(['間隔'], 0), en.fieldRangeFrom(['Gap'], 0)]).toEqual(['間隔: 0 以上', 'Gap: 0 or more']);
+  });
+  it('tells how to raise a count held at one', () => {
+    expect([ja.tileColumnsOnlyOne, en.tileColumnsOnlyOne]).toEqual(['列: 1 のみ（増やすには行を減らす）', 'Columns: 1 only (lower the rows to raise it)']);
+    expect([ja.tileRowsOnlyOne, en.tileRowsOnlyOne]).toEqual(['行: 1 のみ（増やすには列を減らす）', 'Rows: 1 only (lower the columns to raise it)']);
+  });
+});

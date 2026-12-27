@@ -7,6 +7,7 @@ import type { UiAction } from '../../editor/reducer';
 import type { CornerIndex, Selection, ShapeEdit } from '../../editor/state';
 import { boundsOf, type Bounds } from '../../geometry/rect';
 import type { Group, Mapping, Surface } from '../../model/mapping';
+import type { Messages } from '../../i18n/messages';
 import { useT } from '../../i18n/use-t';
 import { countSurfacesBySource } from '../../model/source-usage';
 import { isLaidOut } from '../../editor/items';
@@ -14,7 +15,11 @@ import { bulkTargets, isBulkSelection } from '../../editor/bulk-source';
 import { BulkSourceFields } from '../bulk-source-fields';
 import { GroupInspector } from '../group-inspector';
 import { MaskFields } from '../mask-fields';
+import { rangesCls } from '../styles.css';
 import { sectionCls, headingCls, gridCls, hintCls } from './styles.css';
+
+/** The smallest crop side the editor keeps, in parts of the source. */
+const CROP_MIN = 0.001;
 
 const CROP_FIELDS: readonly { key: CropKey; label: string }[] = [
   { key: 'x', label: 'X' },
@@ -75,9 +80,20 @@ const BoundsFields = ({ surface, laidOut, hintId, dispatch }: FieldProps & { lai
   );
 };
 
+// Rounded as the fields show their values.
+const largestCrop = (start: number): number => Math.max(CROP_MIN, Math.round((1 - start) * 1000) / 1000);
+
+const cropRangesOf = (t: Messages, crop: Surface['crop']): readonly { keys: readonly CropKey[]; text: string }[] => [
+  { keys: ['x', 'y'], text: t.fieldRange(['X', 'Y'], 0, largestCrop(CROP_MIN)) },
+  { keys: ['width'], text: t.fieldRange(['W'], CROP_MIN, largestCrop(crop.x)) },
+  { keys: ['height'], text: t.fieldRange(['H'], CROP_MIN, largestCrop(crop.y)) },
+];
+
 const CropFields = ({ surface, dispatch }: FieldProps) => {
   const t = useT();
   const headingId = useId();
+  const rangeId = useId();
+  const ranges = cropRangesOf(t, surface.crop).map((r) => ({ ...r, id: `${rangeId}${r.keys.join('')}` }));
   return (
     <>
       <h3 id={headingId} className={headingCls}>
@@ -92,9 +108,17 @@ const CropFields = ({ surface, dispatch }: FieldProps) => {
             step={0.01}
             value={surface.crop[f.key]}
             onCommit={(v) => dispatch({ type: 'patchSurface', surfaceId: surface.id, patch: { crop: withCrop(surface.crop, f.key, v) } })}
+            aria-describedby={ranges.find((r) => r.keys.includes(f.key))?.id}
           />
         ))}
       </div>
+      <p className={rangesCls}>
+        {ranges.map((r) => (
+          <span key={r.id} id={r.id}>
+            {r.text}
+          </span>
+        ))}
+      </p>
     </>
   );
 };

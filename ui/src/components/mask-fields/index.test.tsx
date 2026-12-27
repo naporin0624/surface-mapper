@@ -166,3 +166,15 @@ describe('MaskFields vertex picked while typing', () => {
     expect(screen.getByLabelText<HTMLInputElement>('X').value).not.toBe('123');
   });
 });
+
+describe('MaskFields ellipse range', () => {
+  it.each(['W', 'H'])('ties the visible range to %s', (name) => {
+    mount(ellipse);
+    const range = screen.getByText('W・H: 0 より大きい値');
+    expect(screen.getByRole('spinbutton', { name }).getAttribute('aria-describedby')).toBe(range.id);
+  });
+  it('leaves X and Y, which take any number, without a range', () => {
+    mount(ellipse);
+    expect(screen.getByRole('spinbutton', { name: 'X' }).getAttribute('aria-describedby')).toBeNull();
+  });
+});

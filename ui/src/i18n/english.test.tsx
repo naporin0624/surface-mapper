@@ -88,6 +88,15 @@ describe('English locale', () => {
     expect(screen.getByText('Crop')).toBeTruthy();
   });
 
+  it('tells the ranges of the number fields in English', () => {
+    inEnglish(toolbar());
+    expect(screen.getByRole('spinbutton', { name: 'Grid', description: 'More than 0, up to 1024' })).toBeTruthy();
+    inspect({ surfaceIds: ['a'] });
+    expect(screen.getAllByRole('spinbutton', { name: 'X', description: 'X, Y: 0–0.999' })).toHaveLength(1);
+    inspect({ groupIds: ['g-1'] });
+    expect(screen.getByRole('spinbutton', { name: 'Gap', description: 'Gap, Padding: 0–4096' })).toBeTruthy();
+  });
+
   it('renders the group inspector in English', () => {
     inspect({ groupIds: ['g-1'] });
     expect(screen.getByText('Direction')).toBeTruthy();
