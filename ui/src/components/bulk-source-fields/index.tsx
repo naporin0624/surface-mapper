@@ -5,7 +5,7 @@ import type { UiAction } from '../../editor/reducer';
 import type { Messages } from '../../i18n/messages';
 import { useT } from '../../i18n/use-t';
 import type { Surface } from '../../model/mapping';
-import { headingCls, hintCls } from '../inspector/styles.css';
+import { headingCls, hintCls } from '../styles.css';
 import { itemCls, listCls, nameCls, panelCls, sourceCls } from './styles.css';
 
 type Props = { targets: readonly Surface[]; inputs: readonly string[]; counts: ReadonlyMap<string, number>; dispatch: Dispatch<UiAction> };

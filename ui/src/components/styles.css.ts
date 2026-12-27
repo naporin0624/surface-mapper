@@ -31,3 +31,15 @@ export const fitCls = css({ width: '[fit-content]', maxWidth: 'full' });
 
 // The values the number fields next to it accept.
 export const rangesCls = css({ display: 'flex', flexWrap: 'wrap', columnGap: '3', margin: '0', color: 'text.muted' });
+
+export const headingCls = css({ fontWeight: 'semibold', color: 'text.secondary' });
+export const gridCls = css({
+  display: 'grid',
+  gridTemplateColumns: '[repeat(2, max-content)]',
+  columnGap: '2',
+  rowGap: '1',
+  justifyContent: 'start',
+  '& label': { minWidth: '4' },
+  '& input': { width: '[80px]' },
+});
+export const hintCls = css({ color: 'text.muted' });

@@ -8,8 +8,7 @@ import type { Direction, Group, GroupLayout, LayoutAlign } from '../../model/map
 import type { Messages } from '../../i18n/messages';
 import { useT } from '../../i18n/use-t';
 import { MAX_SPACING } from '../../model/validate-tree';
-import { headingCls } from '../inspector/styles.css';
-import { fitCls, rangesCls } from '../styles.css';
+import { fitCls, headingCls, rangesCls } from '../styles.css';
 import { groupCls, rowCls } from './styles.css';
 
 const directionsOf = (t: Messages): readonly ButtonGroupOption<Direction>[] => [
