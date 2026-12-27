@@ -1,9 +1,11 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import type { Dispatch } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { UiAction } from './reducer';
 import { ImportDialog } from '../components/import-dialog';
+import { ToolPopover } from '../components/tool-popover';
 import { useHistoryKeys } from './use-history-keys';
 
 afterEach(cleanup);
@@ -87,6 +89,34 @@ describe('useHistoryKeys with the import dialog', () => {
     const dispatch = vi.fn();
     const { rerender } = render(<WithImport dispatch={dispatch} open />);
     rerender(<WithImport dispatch={dispatch} open={false} />);
+    historyKeys.forEach((init) => fireEvent.keyDown(document.body, init));
+    expect(dispatch.mock.calls.map(([a]) => (a as UiAction).type)).toEqual(['undo', 'undo', 'redo', 'redo']);
+  });
+});
+
+const WithPopover = ({ dispatch }: { dispatch: Dispatch<UiAction> }) => (
+  <>
+    <Harness dispatch={dispatch} />
+    <ToolPopover label="Align" icon={null} rows={[[{ id: 'left', label: 'Left', icon: null, onAction: vi.fn() }]]} />
+  </>
+);
+
+describe('useHistoryKeys with a popover', () => {
+  it('leaves the mapping alone while it is open, wherever the focus is', async () => {
+    const dispatch = vi.fn();
+    render(<WithPopover dispatch={dispatch} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Align' }));
+    const targets = [document.activeElement ?? document.body, screen.getByRole('button', { name: 'Left' }), document.body];
+    targets.forEach((target) => historyKeys.forEach((init) => fireEvent.keyDown(target, init)));
+    expect(dispatch).not.toHaveBeenCalled();
+  });
+
+  it('works again once it is closed', async () => {
+    const dispatch = vi.fn();
+    render(<WithPopover dispatch={dispatch} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Align' }));
+    await userEvent.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog')).toBeNull();
     historyKeys.forEach((init) => fireEvent.keyDown(document.body, init));
     expect(dispatch.mock.calls.map(([a]) => (a as UiAction).type)).toEqual(['undo', 'undo', 'redo', 'redo']);
   });

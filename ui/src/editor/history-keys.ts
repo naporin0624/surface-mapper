@@ -15,9 +15,12 @@ export const isTextEntry = (target: EventTarget | null): boolean => {
 /** True while a modal blocks the mapping, wherever the focus is. The library's Dialog marks nothing, so a modal's body carries `data-modal`. */
 export const isInModal = (target: EventTarget | null): boolean => target instanceof Element && target.ownerDocument.querySelector('[data-modal]') !== null;
 
-/** Maps Cmd/Ctrl+Z and Cmd/Ctrl+Shift+Z to undo / redo; null outside those keys, inside text entry or inside a modal. */
+/** True while a popover is open, wherever the focus is; it leaves the page once closed. */
+export const isPopoverOpen = (target: EventTarget | null): boolean => target instanceof Element && target.ownerDocument.querySelector('[role="dialog"]') !== null;
+
+/** Maps Cmd/Ctrl+Z and Cmd/Ctrl+Shift+Z to undo / redo; null outside those keys, inside text entry or while a modal or popover is open. */
 export const historyAction = (e: HistoryKeyInput): UiAction | null => {
   if (!(e.metaKey || e.ctrlKey) || e.key.toLowerCase() !== 'z') return null;
-  if (isTextEntry(e.target) || isInModal(e.target)) return null;
+  if (isTextEntry(e.target) || isInModal(e.target) || isPopoverOpen(e.target)) return null;
   return { type: e.shiftKey ? 'redo' : 'undo' };
 };
