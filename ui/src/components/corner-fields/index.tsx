@@ -9,7 +9,7 @@ import type { Messages } from '../../i18n/messages';
 import { useT } from '../../i18n/use-t';
 import type { Surface } from '../../model/mapping';
 import { fitCls, gridCls } from '../styles.css';
-import { cornerCls, warningCls, wrapCls } from './styles.css';
+import { cornerCls, warningCls } from './styles.css';
 
 type FieldProps = { surface: Surface; dispatch: Dispatch<UiAction> };
 
@@ -60,7 +60,7 @@ export const CornerFields = ({ surface, selection, shapeEdit, dispatch }: Props)
     <div role="group" aria-label={t.cornerLabel}>
       <div className={cornerCls}>
         <FieldRow label={t.cornerLabel} labelPlacement="side" labelElement="span">
-          <div className={`${fitCls} ${wrapCls}`}>
+          <div className={fitCls}>
             <ButtonGroup aria-label={t.cornerLabel} selectOnFocusMove options={optionsOf(t)} value={index} onChange={choose} />
           </div>
         </FieldRow>
