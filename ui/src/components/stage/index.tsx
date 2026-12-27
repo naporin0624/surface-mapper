@@ -78,7 +78,15 @@ export const Stage = ({ state, dispatch, client, online }: Props) => {
   }, []);
 
   return (
-    <div className={outerCls} tabIndex={0} role="application" aria-label={t.stageLabel} ref={focusRef} onPointerDown={() => focusRef.current?.focus({ preventScroll: true })} onKeyDown={onKeyDown}>
+    <div
+      className={outerCls}
+      tabIndex={0}
+      role="application"
+      aria-label={t.stageLabel}
+      ref={focusRef}
+      onPointerDownCapture={() => focusRef.current?.focus({ preventScroll: true })}
+      onKeyDown={onKeyDown}
+    >
       <div ref={frameRef} className={frameCls} style={{ aspectRatio: `${String(board.width)} / ${String(board.height)}` }}>
         <div className={canvasCls} style={canvasBox(board, mapping.canvas)}>
           <StageUnderlay />
