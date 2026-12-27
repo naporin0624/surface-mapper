@@ -74,6 +74,11 @@ const setup = (stored: Record<string, string> = {}, options: FakeConnOptions = {
   return { f, storage, session, events };
 };
 
+/** Memories by collection name, as stored for the default OBS. */
+const inDefaultObs = (names: Record<string, string>) => Object.fromEntries(Object.entries(names).map(([collection, name]) => [JSON.stringify([DEFAULT_URL, collection]), name]));
+
+const memoriesOf = (storage: ReturnType<typeof memoryStorage>): unknown => JSON.parse(storage.data.get(STORAGE_KEYS.sources) ?? '{}');
+
 const settle = async (ms = 0): Promise<void> => {
   await vi.advanceTimersByTimeAsync(ms);
 };
@@ -395,7 +400,6 @@ describe('createObsSession', () => {
   describe('selected source', () => {
     const listed = (...names: string[]) => ({ ok: true, sources: names.map((name) => ({ name, width: 1, height: 1 })) }) as const;
     const failed = { ok: false, error: 'plugin missing' } as const;
-    const remembered = (storage: ReturnType<typeof memoryStorage>): unknown => JSON.parse(storage.data.get(STORAGE_KEYS.sources) ?? '{}');
 
     /** A session that has listed collection `A` with sources `Map` and `Other`, `Map` chosen by the user. */
     const chosen = async (stored: Record<string, string> = {}) => {
@@ -417,7 +421,7 @@ describe('createObsSession', () => {
 
     it('remembers a choice for the current collection and leaves the legacy key alone', async () => {
       const { storage } = await chosen({ [STORAGE_KEYS.source]: 'Old' });
-      expect(remembered(storage)).toEqual({ A: 'Map' });
+      expect(memoriesOf(storage)).toEqual(inDefaultObs({ A: 'Map' }));
       expect(storage.data.get(STORAGE_KEYS.source)).toBe('Old');
     });
 
@@ -430,6 +434,47 @@ describe('createObsSession', () => {
       expect(made.session.getState().selectedSource).toBe('Map');
       await show(made, 'B', listed('Wall', 'Floor'));
       expect(made.session.getState().selectedSource).toBe('Floor');
+    });
+
+    describe('in another OBS with a collection of the same name', () => {
+      const OTHER_OBS = { url: 'ws://other:4455', password: '' };
+      const FIRST_OBS = { url: DEFAULT_URL, password: '' };
+
+      const move = async ({ session }: Awaited<ReturnType<typeof chosen>>, settings: typeof OTHER_OBS): Promise<void> => {
+        session.connect(settings);
+        await settle();
+        await session.reloadSources();
+      };
+
+      it('returns to the choice made in each OBS', async () => {
+        const made = await chosen();
+        await move(made, OTHER_OBS);
+        expect(made.session.getState().selectedSource).toBeNull();
+        made.session.selectSource('Other');
+        await move(made, FIRST_OBS);
+        expect(made.session.getState().selectedSource).toBe('Map');
+        await move(made, OTHER_OBS);
+        expect(made.session.getState().selectedSource).toBe('Other');
+      });
+
+      it('remembers a choice made while connecting for the OBS that answers', async () => {
+        const made = await chosen();
+        made.session.connect(OTHER_OBS);
+        made.session.selectSource('Other');
+        await settle();
+        await made.session.reloadSources();
+        await move(made, FIRST_OBS);
+        expect(made.session.getState().selectedSource).toBe('Map');
+        await move(made, OTHER_OBS);
+        expect(made.session.getState().selectedSource).toBe('Other');
+      });
+
+      it('starts from the choice stored before memories were kept per OBS', async () => {
+        const made = setup({ [STORAGE_KEYS.sources]: JSON.stringify({ A: 'Other' }) });
+        made.f.listMappingSources.mockResolvedValue(listed('Map', 'Other'));
+        await made.session.reloadSources();
+        expect(made.session.getState().selectedSource).toBe('Other');
+      });
     });
 
     it('announces a collection switch before the selection moves', async () => {
@@ -459,7 +504,7 @@ describe('createObsSession', () => {
       const made = await chosen();
       await show(made, 'B', result);
       expect(made.session.getState().selectedSource).toBe(selected);
-      expect(remembered(made.storage)).toEqual({ A: 'Map' });
+      expect(memoriesOf(made.storage)).toEqual(inDefaultObs({ A: 'Map' }));
     });
 
     it('keeps the memory through an empty list and selects again when the source is back', async () => {
@@ -557,7 +602,7 @@ describe('createObsSession', () => {
       const made = await chosen();
       await show(made, null, listed('Map', 'Other'));
       made.session.selectSource('Other');
-      expect(remembered(made.storage)).toEqual({ A: 'Other' });
+      expect(memoriesOf(made.storage)).toEqual(inDefaultObs({ A: 'Other' }));
     });
 
     it('names the origin of the lists, not the OBS that is about to answer', async () => {
@@ -576,7 +621,7 @@ describe('createObsSession', () => {
       made.session.renameSource('Map', 'Wall');
       expect(made.session.getState().selectedSource).toBe('Wall');
       expect(made.session.getState().sources.map((s) => s.name)).toEqual(['Wall', 'Other']);
-      expect(remembered(made.storage)).toEqual({ A: 'Wall' });
+      expect(memoriesOf(made.storage)).toEqual(inDefaultObs({ A: 'Wall' }));
       expect(made.events).toContainEqual({ type: 'selectedSourceChanged', source: 'Wall' });
     });
 
@@ -584,7 +629,7 @@ describe('createObsSession', () => {
       const made = await chosen();
       made.session.renameSource('Other', 'Wall');
       expect(made.session.getState().selectedSource).toBe('Map');
-      expect(remembered(made.storage)).toEqual({ A: 'Map' });
+      expect(memoriesOf(made.storage)).toEqual(inDefaultObs({ A: 'Map' }));
       expect(made.events).toEqual([]);
     });
 
@@ -592,7 +637,7 @@ describe('createObsSession', () => {
       const made = await chosen();
       made.session.selectSource(null);
       expect(made.session.getState().selectedSource).toBeNull();
-      expect(remembered(made.storage)).toEqual({ A: 'Map' });
+      expect(memoriesOf(made.storage)).toEqual(inDefaultObs({ A: 'Map' }));
     });
   });
 
@@ -629,18 +674,17 @@ describe('createObsSession', () => {
     };
 
     const switches = ({ events }: Made): number => events.filter((e) => e.type === 'collectionSwitched').length;
-    const memoryOf = ({ storage }: Made): unknown => JSON.parse(storage.data.get(STORAGE_KEYS.sources) ?? '{}');
 
     const expectKept = (made: Made): void => {
       expect(made.session.getState()).toMatchObject({ selectedSource: 'Map', generation: 0, paused: false, origin: { url: DEFAULT_URL, collection: 'B' } });
       expect(switches(made)).toBe(0);
-      expect(memoryOf(made)).toEqual({ B: 'Map' });
+      expect(memoriesOf(made.storage)).toEqual(inDefaultObs({ B: 'Map' }));
     };
 
     const expectSwitched = (made: Made): void => {
       expect(made.session.getState()).toMatchObject({ selectedSource: null, generation: 1 });
       expect(switches(made)).toBe(1);
-      expect(memoryOf(made)).toEqual({ A: 'Map' });
+      expect(memoriesOf(made.storage)).toEqual(inDefaultObs({ A: 'Map' }));
     };
 
     it('keeps the selection when only the changed event arrives and the old name is gone (OBS 31)', async () => {
@@ -701,10 +745,10 @@ describe('createObsSession', () => {
 
     it('drops what an earlier collection of the new name remembered', async () => {
       const made = await editing();
-      made.storage.write(STORAGE_KEYS.sources, JSON.stringify({ A: 'Map', B: 'Other' }));
+      made.storage.write(STORAGE_KEYS.sources, JSON.stringify(inDefaultObs({ A: 'Map', B: 'Other' })));
       answer(made, 'B', ['B', 'C']);
       await finish(made);
-      expect(memoryOf(made)).toEqual({ B: 'Map' });
+      expect(memoriesOf(made.storage)).toEqual(inDefaultObs({ B: 'Map' }));
     });
 
     it('takes a duplicate for another collection: the old name is still there', async () => {
@@ -713,7 +757,7 @@ describe('createObsSession', () => {
       await finish(made);
       expect(switches(made)).toBe(1);
       expect(made.session.getState().generation).toBe(1);
-      expect(memoryOf(made)).toEqual({ A: 'Map' });
+      expect(memoriesOf(made.storage)).toEqual(inDefaultObs({ A: 'Map' }));
     });
 
     it('takes the switch that follows a removal for another collection', async () => {
@@ -722,7 +766,7 @@ describe('createObsSession', () => {
       answer(made, 'B', ['B', 'C']);
       await finish(made);
       expect(switches(made)).toBe(1);
-      expect(memoryOf(made)).toEqual({ A: 'Map' });
+      expect(memoriesOf(made.storage)).toEqual(inDefaultObs({ A: 'Map' }));
     });
 
     it.each([
@@ -735,7 +779,7 @@ describe('createObsSession', () => {
       answer(made, current, all, result);
       await finish(made);
       expect(switches(made)).toBe(1);
-      expect(memoryOf(made)).toEqual({ A: 'Map' });
+      expect(memoriesOf(made.storage)).toEqual(inDefaultObs({ A: 'Map' }));
     });
 
     it('takes a new name found after a reconnect for another collection', async () => {
@@ -756,7 +800,7 @@ describe('createObsSession', () => {
       answer(made, 'D', ['A', 'D']);
       await finish(made);
       expect(switches(made)).toBe(1);
-      expect(memoryOf(made)).toEqual({ A: 'Map', D: 'Map' });
+      expect(memoriesOf(made.storage)).toEqual(inDefaultObs({ A: 'Map', D: 'Map' }));
     });
   });
 

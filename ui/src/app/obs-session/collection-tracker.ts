@@ -1,3 +1,5 @@
+import type { Collection } from './types';
+
 /** Which collection (OBS URL + name) the lists belong to, across answers in which OBS may fail to name it. */
 type Sighting = { url: string; name: string | null; names: readonly string[] | null };
 
@@ -5,7 +7,7 @@ type Signals = { begun: boolean; announced: boolean; interrupted: boolean };
 
 type Evidence = Signals & { previous: Sighting; next: Sighting; known: string | null };
 
-export type CollectionMove = { kind: 'stayed' } | { kind: 'renamed'; from: string; to: string } | { kind: 'switched' };
+export type CollectionMove = { kind: 'stayed' } | { kind: 'renamed'; from: Collection; to: Collection } | { kind: 'switched' };
 
 const NO_SIGNALS: Signals = { begun: false, announced: false, interrupted: false };
 
@@ -17,10 +19,10 @@ const movedOn = ({ previous, next, known, begun, announced, interrupted }: Evide
 
 /** OBS never announces the beginning of a rename, and unlike a duplicate it leaves no collection of the old name. */
 const renameOf = ({ previous, next, known, begun, interrupted }: Evidence): Extract<CollectionMove, { kind: 'renamed' }> | null => {
-  const { name, names } = next;
-  if (begun || interrupted || next.url !== previous.url) return null;
+  const { url, name, names } = next;
+  if (begun || interrupted || url !== previous.url) return null;
   if (known === null || name === null || names === null) return null;
-  return names.includes(name) && !names.includes(known) ? { kind: 'renamed', from: known, to: name } : null;
+  return names.includes(name) && !names.includes(known) ? { kind: 'renamed', from: { url, name: known }, to: { url, name } } : null;
 };
 
 export const createCollectionTracker = () => {
@@ -36,7 +38,7 @@ export const createCollectionTracker = () => {
   };
 
   return {
-    current: (): string | null => known,
+    current: (): Collection | null => (latest === null || known === null ? null : { url: latest.url, name: known }),
     /** OBS is leaving the collection: whatever is listed next is another one, or this one loaded anew. */
     begin: (): void => {
       signals = { ...signals, begun: true };

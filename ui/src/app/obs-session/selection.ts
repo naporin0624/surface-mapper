@@ -59,7 +59,7 @@ export const createSelection = ({ storage, store, events }: SelectionDeps) => {
     const switched = collection.follow(listing);
     if (switched) events.emit({ type: 'collectionSwitched' });
     const patch = listPatch({ state, result, switched, pick, remembered: collection.recall() });
-    const origin = { url: state.settings.url, collection: collection.current() };
+    const origin = { url: state.settings.url, collection: collection.current()?.name ?? null };
     const next = store.patch({ ...patch, ...resumePatch(state, switched), origin });
     settlePick(result, next.selectedSource);
     const reselected = next.selectedSource !== state.selectedSource;
