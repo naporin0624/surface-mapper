@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { surf } from '../geometry/fixtures';
 import type { EllipseMask, PolygonMask } from '../model/mapping';
-import { initialMask, insertVertex, maskKind, moveMask, moveVertex, removeVertex, resizeEllipse } from './mask-edit';
+import { initialMask, insertVertex, isFiniteMask, maskKind, moveMask, moveVertex, removeVertex, resizeEllipse } from './mask-edit';
 
 const tri: PolygonMask = {
   type: 'polygon',
@@ -88,5 +88,14 @@ describe('resizeEllipse', () => {
     expect(resizeEllipse(ell, 'right', [-5, 0]).width).toBe(1e-3);
     expect(resizeEllipse(ell, 'top', [0, 9]).height).toBeCloseTo(1e-3);
     expect(resizeEllipse(ell, 'bottom', [0, -9]).height).toBe(1e-3);
+  });
+});
+
+describe('isFiniteMask', () => {
+  it('accepts finite masks of both kinds', () => {
+    expect([isFiniteMask(tri), isFiniteMask(ell)]).toEqual([true, true]);
+  });
+  it.each([NaN, Infinity, -Infinity])('rejects %s in either kind', (v) => {
+    expect([isFiniteMask(moveMask(tri, v, 0)), isFiniteMask(moveMask(tri, 0, v)), isFiniteMask(moveMask(ell, v, 0)), isFiniteMask({ ...ell, height: v })]).toEqual([false, false, false, false]);
   });
 });

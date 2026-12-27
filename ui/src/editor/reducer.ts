@@ -11,7 +11,7 @@ import { freshId, idNumber } from './ids';
 import { isLaidOut, movableItems, moveItem, tileableSurfaceIds } from './items';
 import type { Naming } from './naming';
 import { duplicateItems, removeItems } from './structure';
-import { removeVertex } from './mask-edit';
+import { isFiniteMask, removeVertex } from './mask-edit';
 import { tiledGroup } from './tile-group';
 import { canonicalJson, emptySelection, initialEditorState, type CornerIndex, type EditorState, type InFlightEntry, type Selection, type ShapeEdit } from './state';
 
@@ -127,6 +127,9 @@ const withMask = (s: Surface, mask: Mask | null): Surface => {
   const { mask: _previous, ...rest } = s;
   return mask === null ? rest : { ...rest, mask };
 };
+
+/** The mapping with the mask applied, or unchanged when a coordinate is not finite. */
+const masked = (m: Mapping, surfaceId: string, mask: Mask | null): Mapping => (mask !== null && !isFiniteMask(mask) ? m : mapSurface(m, surfaceId, (x) => withMask(x, mask)));
 
 const isSoleSelection = (sel: Selection, surfaceId: string): boolean => sel.groupIds.length === 0 && sel.surfaceIds.length === 1 && sel.surfaceIds[0] === surfaceId;
 
@@ -345,16 +348,11 @@ const handlers: Handlers = {
     ),
   setSources: (s, a) => commit(s, withSources(s.mapping, new Set(a.surfaceIds), a.source)),
   setGrid: (s, a) => (Number.isFinite(a.size) && a.size > 0 && a.size <= GRID_MAX ? commit(s, { ...s.mapping, grid: { size: a.size } }) : s),
-  setMask: (s, a) =>
-    commit(
-      s,
-      mapSurface(s.mapping, a.surfaceId, (x) => withMask(x, a.mask)),
-    ),
-  dragMask: (s, a) =>
-    replaceLive(
-      s,
-      mapSurface(s.mapping, a.surfaceId, (x) => withMask(x, a.mask)),
-    ),
+  setMask: (s, a) => commit(s, masked(s.mapping, a.surfaceId, a.mask)),
+  dragMask: (s, a) => {
+    const next = masked(s.mapping, a.surfaceId, a.mask);
+    return next === s.mapping ? s : replaceLive(s, next);
+  },
   enterShapeEdit: (s, a) => enteredShapeEdit(s, a.surfaceId),
   exitShapeEdit: (s) => (s.shapeEdit === null ? s : { ...s, shapeEdit: null }),
   selectVertex: (s, a) => withVertex(s, a.index),
