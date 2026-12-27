@@ -1,10 +1,10 @@
-import OBSWebSocket from 'obs-websocket-js';
+import OBSWebSocket, { OBSWebSocketError } from 'obs-websocket-js';
 import type { Mapping } from '../model/mapping';
 import { EMPTY_RESPONSE, UNKNOWN_ERROR } from '../i18n/localize-error';
 import { readMapping } from '../model/read';
 
-/** transport: the request never reached the plugin (socket down), so it is safe to resend later. */
-export type VendorFailure = { ok: false; error: string; transport?: true };
+/** Neither reached the plugin: `transport` (socket down) can be sent again after a reconnect, `notReady` (OBS is busy) after a while. */
+export type VendorFailure = { ok: false; error: string; transport?: true; notReady?: true };
 
 export type VendorResult<T> = ({ ok: true } & T) | VendorFailure;
 
@@ -49,10 +49,26 @@ const VENDOR = 'surface-mapper';
 const MAPPING_INPUT_KIND = 'surface_mapper_source';
 /** obs-websocket close code for AuthenticationFailed */
 export const AUTH_FAILED_CODE = 4009;
+/** obs-websocket request status NotReady, e.g. while a scene collection loads */
+const NOT_READY_CODE = 207;
 
-type Reply = { ok: boolean; error?: string; transport?: true; [key: string]: unknown };
+type Reply = { ok: true; [key: string]: unknown } | VendorFailure;
 
 const errorMessage = (e: unknown): string => (e instanceof Error ? e.message : String(e));
+
+/** The library throws OBSWebSocketError from a request only when OBS answered it. */
+const requestFailure = (e: unknown): VendorFailure => {
+  if (!(e instanceof OBSWebSocketError)) return { ok: false, error: errorMessage(e), transport: true };
+  const error = e.message === '' ? UNKNOWN_ERROR : e.message;
+  return e.code === NOT_READY_CODE ? { ok: false, error, notReady: true } : { ok: false, error };
+};
+
+/** The answer of the plugin itself. */
+const readReply = (data: Record<string, unknown> | undefined): Reply => {
+  if (data === undefined) return { ok: false, error: EMPTY_RESPONSE };
+  if (data['ok'] === true) return { ...data, ok: true };
+  return { ok: false, error: typeof data['error'] === 'string' ? data['error'] : UNKNOWN_ERROR };
+};
 
 const parseMapping = (json: unknown): VendorResult<{ mapping: Mapping }> => {
   if (typeof json !== 'string') return { ok: false, error: 'mappingJson: missing' };
@@ -176,36 +192,33 @@ export const createClient = (obs: ObsSocket): ObsClient => {
   const call = async (requestType: string, requestData: Record<string, unknown>): Promise<Reply> => {
     try {
       const res = await obs.call('CallVendorRequest', { vendorName: VENDOR, requestType, requestData: requestData as never });
-      const data = res.responseData as unknown as Reply | undefined;
-      return data ?? { ok: false, error: EMPTY_RESPONSE };
+      return readReply(res.responseData as Record<string, unknown> | undefined);
     } catch (e) {
-      return { ok: false, error: errorMessage(e), transport: true };
+      return requestFailure(e);
     }
   };
-
-  const fail = (r: Reply): VendorFailure => (r.transport === true ? { ok: false, error: r.error ?? UNKNOWN_ERROR, transport: true } : { ok: false, error: r.error ?? UNKNOWN_ERROR });
 
   return {
     async listMappingSources() {
       const r = await call('ListMappingSources', {});
-      if (!r.ok) return fail(r);
+      if (!r.ok) return r;
       return { ok: true, sources: (r['sources'] as MappingSourceInfo[] | undefined) ?? [] };
     },
     async getMapping(sourceName) {
       const r = await call('GetMapping', { sourceName });
-      if (!r.ok) return fail(r);
+      if (!r.ok) return r;
       const parsed = parseMapping(r['mappingJson']);
       return parsed.ok ? { ok: true, mapping: parsed.mapping, overlayEnabled: r['overlayEnabled'] === true } : parsed;
     },
     async setMapping(sourceName, mapping, requestId) {
       const mappingJson = JSON.stringify(mapping);
       const r = await call('SetMapping', requestId === undefined ? { sourceName, mappingJson } : { sourceName, mappingJson, requestId });
-      return r.ok ? { ok: true } : fail(r);
+      return r.ok ? { ok: true } : r;
     },
     async setOverlay(sourceName, state) {
       const selectionJson = JSON.stringify({ selectedSurfaceIds: state.selectedSurfaceIds, selectedCorner: state.selectedCorner });
       const r = await call('SetOverlay', state.enabled === undefined ? { sourceName, selectionJson } : { sourceName, enabled: state.enabled, selectionJson });
-      return r.ok ? { ok: true } : fail(r);
+      return r.ok ? { ok: true } : r;
     },
     async screenshot(sourceName, width) {
       const res = await obs.call('GetSourceScreenshot', { sourceName, imageFormat: 'jpg', imageWidth: width, imageCompressionQuality: 70 });

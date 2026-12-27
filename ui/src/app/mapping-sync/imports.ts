@@ -86,7 +86,12 @@ const createCheck = ({ client, source, state, fail }: Pick<ImportsDeps, 'client'
     return null;
   };
 
-  return { run, invalidate };
+  return {
+    run,
+    invalidate,
+    /** Changes with every check. */
+    round: (): number => token,
+  };
 };
 
 /** How many of the waiting imports the plugin got to: the one it holds and those sent before it. */
@@ -144,9 +149,11 @@ export const createImports = (d: ImportsDeps) => {
 
   const deliver = async (w: Waiting): Promise<void> => {
     const isWaiting = (): boolean => waiting.all().includes(w);
+    // from a check on, that alone decides what became of the import
+    const round = check.round();
     const r = await d.source.ask(
       (name) => d.client.setMapping(name, w.mapping),
-      () => isWaiting() && writes.isNewest(w.order) && d.state.online(),
+      () => isWaiting() && writes.isNewest(w.order) && check.round() === round && d.state.online(),
     );
     if (!isWaiting()) return;
     if (r.ok) accept([w]);
