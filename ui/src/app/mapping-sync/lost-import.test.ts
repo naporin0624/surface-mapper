@@ -2,8 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { messagesAtom } from '../../i18n/messages-atom';
 import type { Mapping } from '../../model/mapping';
 import { lifecycleAtom } from '../../atoms/lifecycle';
-import { importAtom, mappingViewAtom } from '../../atoms/mapping';
-import { loadGenerationAtom, selectSourceAtom } from '../../atoms/session';
+import { importAtom, importTargetAtom, mappingViewAtom } from '../../atoms/mapping';
+import { selectSourceAtom } from '../../atoms/session';
 import { fakeObs, mapping, withCollections } from '../../test/fake-obs';
 import { recordNotices } from '../../test/notices';
 import { buildStore, settle } from '../../test/store-harness';
@@ -35,7 +35,7 @@ const opened = async () => {
   const swallowNext = (): void => void obs.setMapping.mockImplementationOnce(never);
   const startImport = (size: number) => {
     const outcome: { accepted: boolean | null } = { accepted: null };
-    const target = { source: 'Map', generation: store.get(loadGenerationAtom) };
+    const target = store.get(importTargetAtom)('Map');
     const run = async (): Promise<void> => {
       outcome.accepted = await store.set(importAtom, target, mapping(size));
     };

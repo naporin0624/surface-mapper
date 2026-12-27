@@ -5,12 +5,12 @@ import { gn, groupOf, mapOf, sn, surf } from '../../geometry/fixtures';
 import { fakeObs, mapping, withCollections, type Collections, type FakeObs } from '../../test/fake-obs';
 import { collapsedGroupsAtom, toggleCollapsedAtom } from '../layers';
 import { lifecycleAtom } from '../lifecycle';
-import { connectAtom, loadGenerationAtom, selectedSourceAtom, selectSourceAtom } from '../session';
+import { connectAtom, selectedSourceAtom, selectSourceAtom } from '../session';
 import { localeAtom } from '../../i18n/locale';
 import { messagesAtom } from '../../i18n/messages-atom';
 import { recordNotices, shownNotices } from '../../test/notices';
 import { buildStore, settle } from '../../test/store-harness';
-import { activateMappingAtom, dispatchAtom, groupSelectionAtom, hasLiveEditorAtom, importAtom, mappingViewAtom, overlayEnabledAtom, retryLoadAtom } from '.';
+import { activateMappingAtom, dispatchAtom, groupSelectionAtom, hasLiveEditorAtom, importAtom, importTargetAtom, mappingViewAtom, overlayEnabledAtom, retryLoadAtom } from '.';
 
 const noop = (): void => undefined;
 
@@ -209,7 +209,7 @@ describe('importAtom', () => {
     const obs = fakeObs(mapping(10));
     const { store } = await opened(obs);
     const loads = obs.getMapping.mock.calls.length;
-    await expect(store.set(importAtom, { source: 'Map', generation: 0 }, mapping(40))).resolves.toBe(true);
+    await expect(store.set(importAtom, { source: 'Map', generation: 0, uuid: null }, mapping(40))).resolves.toBe(true);
     expect(obs.getMapping.mock.calls.length).toBe(loads + 1);
   });
 
@@ -218,13 +218,13 @@ describe('importAtom', () => {
     const { store } = await opened(obs);
     const loads = obs.getMapping.mock.calls.length;
     obs.setMapping.mockResolvedValueOnce({ ok: false, error: 'nope' });
-    await expect(store.set(importAtom, { source: 'Map', generation: 0 }, mapping(40))).resolves.toBe(false);
+    await expect(store.set(importAtom, { source: 'Map', generation: 0, uuid: null }, mapping(40))).resolves.toBe(false);
     expect(obs.getMapping.mock.calls.length).toBe(loads);
   });
 
   it.each([
-    ['another Mapping', { source: 'Other', generation: 0 }],
-    ['the same name in another scene collection', { source: 'Map', generation: 1 }],
+    ['another Mapping', { source: 'Other', generation: 0, uuid: null }],
+    ['the same name in another scene collection', { source: 'Map', generation: 1, uuid: null }],
   ])('sends nothing and tells so when the target is %s', async (_name, target) => {
     const obs = fakeObs(mapping(10));
     const { store } = await opened(obs);
@@ -261,7 +261,7 @@ describe('importAtom when the answer comes late', () => {
     await open('Map');
     const pending = Promise.withResolvers<{ ok: true }>();
     obs.setMapping.mockImplementationOnce(() => pending.promise);
-    const imported = store.set(importAtom, { source: 'Map', generation: store.get(loadGenerationAtom) }, mapping(70));
+    const imported = store.set(importAtom, store.get(importTargetAtom)('Map'), mapping(70));
     const answer = async (): Promise<void> => {
       maps.Map = mapping(70);
       pending.resolve({ ok: true });

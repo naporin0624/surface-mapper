@@ -9,6 +9,8 @@ export const createSourceIdentity = () => {
   let known = NONE;
 
   return {
+    /** What each name stands for as far as anyone can tell; a name that is missing now keeps its last source. */
+    uuids: (): SourceUuids => known,
     /** The names that now belong to another source. Without uuids nothing can be told, and after an interruption nothing stays known. */
     follow: ({ uuids, switched, interrupted }: UuidSighting): string[] => {
       const before = switched || (uuids === null && interrupted) ? NONE : known;
