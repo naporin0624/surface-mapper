@@ -74,6 +74,7 @@ export const ja = {
   importCancel: 'キャンセル',
   importOverwrite: '上書き',
   importScale: 'スケール',
+  importReadFailed: 'ファイルを読み取れなかったため、インポートできませんでした。',
 
   layersHeading: 'レイヤー',
   layersEmpty: '面がありません。ソースを選んで追加してください。',

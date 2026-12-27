@@ -22,13 +22,27 @@ type Props = {
   onError: (text: string) => void;
 };
 
+/** Null when the file cannot be read, e.g. it was moved or deleted after it was picked. */
+const readText = async (file: File): Promise<string | null> => {
+  try {
+    return await file.text();
+  } catch {
+    return null;
+  }
+};
+
 /** Reads a picked file, then applies it or keeps it until the resolution mismatch is decided. */
 const useImport = ({ mapping, target, onConfirmTarget, onApply, onError }: Omit<Props, 'importUnavailable'>) => {
+  const t = useT();
   const [mismatch, setMismatch] = useState<Mismatch | null>(null);
 
   const onFile = async (file: File | undefined): Promise<void> => {
     if (file === undefined) return;
-    const text = await file.text();
+    const text = await readText(file);
+    if (text === null) {
+      onError(t.importReadFailed);
+      return;
+    }
     if (!onConfirmTarget(target)) return;
     const r = parseImport(text, mapping.canvas);
     if (r.kind === 'error') onError(r.message);
