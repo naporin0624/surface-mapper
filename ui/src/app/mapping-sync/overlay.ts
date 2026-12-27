@@ -42,7 +42,8 @@ export const createOverlayControl = (d: OverlayDeps) => {
     if (r.ok || d.state.closed()) return;
     owned = false;
     setFlag(!value);
-    d.fail(r.error);
+    // offline, the source may be leaving with its scene collection; the reconnect reads the flag again
+    if (d.state.online()) d.fail(r.error);
   };
 
   const toggle = (value: boolean): void => {
