@@ -6,10 +6,12 @@ import { createStore, type Store } from '../store';
 import { createTerminator } from '../terminator';
 import { createCatalog } from './catalog';
 import { createChangeGate } from './change-gate';
+import type { SwitchReason } from './collection-tracker';
 import { createConnDriver } from './conn-driver';
 import { createSelection } from './selection';
 import type { ConnSettings } from './types';
 
+export type { SwitchReason } from './collection-tracker';
 export type { ConnSettings } from './types';
 export type { MappingSourceInfo } from '../../obs/client';
 
@@ -36,7 +38,7 @@ export type ObsSessionEvent =
   | { type: 'inputsChanged'; inputs: readonly string[] }
   | { type: 'selectedSourceChanged'; source: string | null }
   /** Emitted before the state moves to the new collection. */
-  | { type: 'collectionSwitched' }
+  | { type: 'collectionSwitched'; reason: SwitchReason }
   /** Emitted before the state moves on: these names now belong to other sources than before. */
   | { type: 'sourcesRecreated'; names: readonly string[] }
   /** Emitted after the selection has followed. */

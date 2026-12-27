@@ -1,7 +1,7 @@
 import { atom, type Getter, type Setter } from 'jotai';
-import type { MappingSync } from '../../app/mapping-sync';
-import type { ObsSession, ObsSessionEvent } from '../../app/obs-session';
-import { EDITS_DISCARDED } from '../../i18n/localize-error';
+import type { MappingSync, MappingSyncEvent } from '../../app/mapping-sync';
+import type { ObsSession, ObsSessionEvent, SwitchReason } from '../../app/obs-session';
+import { DISCARDED_ORIGIN_CHANGED, DISCARDED_RECREATED, DISCARDED_REMOVED, DISCARDED_SWITCHED, DISCARDED_UNCONFIRMED, IMPORT_CHECKING, IMPORT_DISCONNECTED } from '../../i18n/localize-error';
 import { instancesAtom } from '../instances';
 import { activateUnopenedMappingAtom } from '../mapping';
 import { reportErrorAtom } from '../toast';
@@ -11,14 +11,25 @@ const reloadCatalog = (session: ObsSession) => (): void => {
   void session.reloadInputs();
 };
 
-const reportDiscarded = (set: Setter, dropped: boolean): void => {
-  if (dropped) set(reportErrorAtom, EDITS_DISCARDED);
+const switchText = (reason: SwitchReason): string => {
+  switch (reason) {
+    case 'collection':
+      return DISCARDED_SWITCHED;
+    case 'unconfirmed':
+      return DISCARDED_UNCONFIRMED;
+    case 'origin':
+      return DISCARDED_ORIGIN_CHANGED;
+  }
+};
+
+const reportDiscarded = (set: Setter, dropped: boolean, text: string): void => {
+  if (dropped) set(reportErrorAtom, text);
 };
 
 /** Nothing is asked of a source that is gone; a list that could not be read tells nothing. */
 const reconnectListed = (session: ObsSession, sync: MappingSync, set: Setter): void => {
   const { sources, sourcesError } = session.getState();
-  if (sourcesError === null) reportDiscarded(set, sync.abandonRemoved(sources.map((s) => s.name)));
+  if (sourcesError === null) reportDiscarded(set, sync.abandonRemoved(sources.map((s) => s.name)), DISCARDED_REMOVED);
   void sync.reconnect();
 };
 
@@ -44,9 +55,9 @@ const followSession =
       case 'connChanged':
         return followConnection(session, sync, e.conn.kind === 'open');
       case 'collectionSwitched':
-        return reportDiscarded(set, sync.abandonAll());
+        return reportDiscarded(set, sync.abandonAll(), switchText(e.reason));
       case 'sourcesRecreated':
-        return reportDiscarded(set, sync.abandonReplaced(e.names));
+        return reportDiscarded(set, sync.abandonReplaced(e.names), DISCARDED_RECREATED);
       case 'sourceRenamed':
         return sync.renameSource(e.from, e.to);
       case 'selectedSourceChanged':
@@ -58,6 +69,16 @@ const followSession =
       case 'inputsChanged':
         return;
     }
+  };
+
+/** Decided when refused: the connection may be back while the list is still awaited. */
+const refusalText = (session: ObsSession): string => (session.getState().conn.kind === 'open' ? IMPORT_CHECKING : IMPORT_DISCONNECTED);
+
+const reportSync =
+  (session: ObsSession, set: Setter) =>
+  (e: MappingSyncEvent): void => {
+    if (e.type === 'error') set(reportErrorAtom, e.message);
+    if (e.type === 'importRefused') set(reportErrorAtom, refusalText(session));
   };
 
 const watchObs = (session: ObsSession, sync: MappingSync): (() => void)[] => [
@@ -81,7 +102,7 @@ const start = (get: Getter, set: Setter): (() => void) => {
   sync.cancelTerminate();
   const stops = [sync.watchRemote(), sync.startResync(), ...watchObs(session, sync)];
   const offSession = session.subscribe(followSession(session, sync, set));
-  const offErrors = sync.subscribe((e) => e.type === 'error' && set(reportErrorAtom, e.message));
+  const offErrors = sync.subscribe(reportSync(session, set));
   session.start();
   return (): void => {
     offSession();

@@ -46,7 +46,7 @@ const opened = async (others: Record<string, Mapping> = { Other: mapping(20) }) 
     reconnect: (): Promise<void> => settle(RETRY_MS),
     asked: (name: string): number => requests.flatMap((request) => request.mock.calls as unknown[][]).filter(([source]) => source === name).length,
     selected: (): string | null => store.get(selectedSourceAtom),
-    discarded: store.get(messagesAtom).errorEditsDiscarded,
+    discarded: store.get(messagesAtom).errorDiscardedRemoved,
     noAnswer: store.get(messagesAtom).errorEmptyResponse,
   };
 };

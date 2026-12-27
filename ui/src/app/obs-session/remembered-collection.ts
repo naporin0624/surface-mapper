@@ -1,6 +1,6 @@
 import type { Store } from '../store';
 import type { Listing } from './catalog';
-import { createCollectionTracker } from './collection-tracker';
+import { createCollectionTracker, type SwitchReason } from './collection-tracker';
 import type { ObsSessionDeps, ObsSessionState } from '.';
 import { createSourceMemory } from './source-memory';
 
@@ -23,11 +23,11 @@ export const createRememberedCollection = ({ storage, store }: RememberedCollect
     recall: (): string | null => memory.recall(tracker.current()),
     remember: (name: string): void => memory.remember(tracker.current(), name),
     isRenaming: (listing: Listing): boolean => tracker.isRenaming(sightingOf(listing)),
-    /** True when the list is another collection's. */
-    follow: (listing: Listing): boolean => {
+    /** Why the list counts as another collection's; null when it does not. */
+    follow: (listing: Listing): SwitchReason | null => {
       const move = tracker.observe(sightingOf(listing), hasSelected(listing));
       if (move.kind === 'renamed') memory.move(move.from, move.to);
-      return move.kind === 'switched';
+      return move.kind === 'switched' ? move.reason : null;
     },
   };
 };

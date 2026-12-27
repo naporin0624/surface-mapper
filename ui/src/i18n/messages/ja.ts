@@ -147,9 +147,14 @@ export const ja = {
 
   errorEmptyResponse: '応答が空でした',
   errorUnknown: '不明なエラー',
-  errorEditsDiscarded: 'シーンコレクションが切り替わったため、送信前の変更を破棄しました。',
-  errorImportPaused: 'シーンコレクションを確認中です。少し待ってからもう一度インポートしてください。',
-  errorImportTargetChanged: 'Mapping またはシーンコレクションが切り替わったため、インポートを中止しました。',
+  errorDiscardedSwitched: 'シーンコレクションが切り替わったため、送信前の変更を破棄しました。',
+  errorDiscardedUnconfirmed: 'シーンコレクションを確認できなかったため、送信前の変更を破棄しました。',
+  errorDiscardedOriginChanged: '接続先が変わったため、送信前の変更を破棄しました。',
+  errorDiscardedRecreated: 'Mapping が同じ名前の別のものに入れ替わったため、送信前の変更を破棄しました。',
+  errorDiscardedRemoved: 'Mapping が見つからなくなったため、送信前の変更を破棄しました。',
+  errorImportChecking: 'シーンコレクションを確認中です。少し待ってからもう一度インポートしてください。',
+  errorImportDisconnected: 'OBS に接続していないため、インポートできませんでした。接続してからもう一度インポートしてください。',
+  errorImportTargetChanged: 'インポート先の Mapping が変わったか、確認できなくなったため、インポートを中止しました。',
 
   groupMixedParents: '同じ階層のものを選んでください',
   groupTooDeep: (max: number) => `これ以上深い階層にはできません（${String(max)} 階層まで）`,

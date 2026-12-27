@@ -42,7 +42,7 @@ const opened = async (prepare: (obs: FakeObs) => unknown = noop) => {
     reconnect: (): Promise<void> => settle(RETRY_MS),
     grid: (): number | undefined => sync.getState().editor?.mapping.grid.size,
     sent: (): [string, number][] => obs.setMapping.mock.calls.map(([name, m]) => [name, m.grid.size]),
-    discarded: store.get(messagesAtom).errorEditsDiscarded,
+    discarded: store.get(messagesAtom).errorDiscardedRecreated,
     noAnswer: store.get(messagesAtom).errorEmptyResponse,
   };
 };
