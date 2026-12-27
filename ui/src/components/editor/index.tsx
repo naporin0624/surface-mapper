@@ -12,7 +12,7 @@ import {
   setOverlayAtom,
 } from '../../atoms/mapping';
 import { clientAtom, inputsAtom, loadGenerationAtom, onlineAtom, pausedAtom, reloadInputsAtom } from '../../atoms/session';
-import { reportErrorAtom } from '../../atoms/toast';
+import { reportErrorAtom, reportExportedAtom } from '../../atoms/toast';
 import { useT } from '../../i18n/use-t';
 import { movableItems } from '../../editor/items';
 import type { EditorState } from '../../editor/state';
@@ -65,7 +65,18 @@ const FileActions = ({ source, mapping, sendBlock }: { source: string; mapping: 
   const confirmTarget = useSetAtom(confirmImportTargetAtom);
   const applyImport = useSetAtom(importAtom);
   const reportError = useSetAtom(reportErrorAtom);
-  return <ImportExport mapping={mapping} target={{ source, generation }} importUnavailable={sendBlock} onConfirmTarget={confirmTarget} onApply={applyImport} onError={reportError} />;
+  const reportExported = useSetAtom(reportExportedAtom);
+  return (
+    <ImportExport
+      mapping={mapping}
+      target={{ source, generation }}
+      importUnavailable={sendBlock}
+      onConfirmTarget={confirmTarget}
+      onApply={applyImport}
+      onError={reportError}
+      onExported={reportExported}
+    />
+  );
 };
 
 const EditorBody = () => {

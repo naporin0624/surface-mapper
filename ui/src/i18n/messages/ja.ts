@@ -65,6 +65,7 @@ export const ja = {
 
   importButton: 'インポート',
   exportButton: 'エクスポート',
+  exportedNotice: 'Mapping を JSON ファイルにエクスポートしました。',
   importFileLabel: 'インポートする JSON ファイル',
   importTitle: '解像度が違います',
   importResolution: (json: string, current: string) => `JSON: ${json} / 現在: ${current}`,

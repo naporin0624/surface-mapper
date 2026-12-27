@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import 'fake-indexeddb/auto';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { Provider } from 'jotai';
 import { StrictMode } from 'react';
@@ -6,11 +7,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fakeObs, mapping, type FakeObs } from '../../test/fake-obs';
 import { dispatchAtom } from '../../atoms/mapping';
 import { recordNotices } from '../../test/notices';
+import { toastQueueAtom } from '../../atoms/toast';
+import { ja } from '../../i18n/messages/ja';
+import { Toast } from '../toast';
 import { lifecycleAtom } from '../../atoms/lifecycle';
 import { selectSourceAtom } from '../../atoms/session';
 import { buildStore } from '../../test/store-harness';
 import { useAtomValue } from 'jotai';
 import { Editor } from '.';
+
+vi.mock('../../io/export', () => ({ downloadMapping: vi.fn() }));
 
 const Mounted = () => {
   useAtomValue(lifecycleAtom);
@@ -192,5 +198,28 @@ describe('Editor under StrictMode', () => {
     expect(screen.getByRole('button', { name: '元に戻す' })).toBeTruthy();
     expect(obs.getMapping).toHaveBeenCalledTimes(1);
     expect(store.instances.sync.getState().source).toBe('Map');
+  });
+});
+
+describe('Editor export', () => {
+  useEnvironment();
+
+  it('shows the success notice and leaves the focus on Export', async () => {
+    const store = await renderEditor(fakeObs(mapping(10)));
+    render(
+      <Provider store={store}>
+        <Toast />
+      </Provider>,
+    );
+    const button = screen.getByRole('button', { name: ja.exportButton });
+    await act(async () => {
+      button.focus();
+      fireEvent.keyDown(button, { key: 'Enter' });
+      fireEvent.keyUp(button, { key: 'Enter' });
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(store.get(toastQueueAtom).visibleToasts.map((toast) => toast.content)).toEqual([{ title: ja.exportButton, description: ja.exportedNotice, tone: 'ok' }]);
+    expect(screen.getByText(ja.exportedNotice)).toBeTruthy();
+    expect(document.activeElement).toBe(button);
   });
 });
