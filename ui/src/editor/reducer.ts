@@ -294,7 +294,7 @@ type Handlers = { [K in Action['type']]: (s: EditorState, a: Extract<Action, { t
 const handlers: Handlers = {
   load: (_s, a) => initialEditorState(a.mapping),
   select: (s, a) => ({ ...s, selection: a.selection }),
-  dragStart: (s) => (s.dragging ? s : { ...s, dragging: true, past: pushPast(s.past, s.mapping) }),
+  dragStart: (s) => (s.dragging ? s : { ...s, dragging: true, past: pushPast(s.past, s.mapping), nudgeRun: null }),
   dragCorner: (s, a) => replaceLive(s, followCorner(s.mapping, a.surfaceId, a.index, a.to)),
   dragSurface: (s, a) =>
     isLaidOut(s.mapping, a.surfaceId)

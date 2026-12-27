@@ -318,6 +318,15 @@ describe('nudge history while an arrow key is held', () => {
     expect(s.future).toHaveLength(0);
     expect(left(run(s, { type: 'undo' }))).toBe(3);
   });
+  it('starts a new step after a redo', () => {
+    const s = run(base(), sel(['a']), ...hold(2), { type: 'undo' }, { type: 'redo' }, repeat);
+    expect(left(run(s, { type: 'undo' }))).toBe(3);
+  });
+  it('starts a new step after a press of the pointer that moves nothing', () => {
+    const s = run(base(), sel(['a']), ...hold(2), { type: 'dragStart' }, press, { type: 'dragEnd' }, repeat, repeat);
+    expect(left(s)).toBe(5);
+    expect(left(run(s, { type: 'undo' }))).toBe(3);
+  });
   it('is not split by a send and its echo', () => {
     const s = run(base(), sel(['a']), press);
     const echoed = run(s, { type: 'sent', requestId: 'r1', json: canonicalJson(s.mapping) }, repeat, { type: 'remote', mapping: s.mapping, requestId: 'r1' }, repeat);
