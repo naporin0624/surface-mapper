@@ -13,6 +13,7 @@ import { boundsOf } from '../../geometry/rect';
 import type { Messages } from '../../i18n/messages';
 import { useT } from '../../i18n/use-t';
 import type { EllipseMask, PolygonMask, Surface } from '../../model/mapping';
+import { describedBy } from '../described-by';
 import { maskCls } from './styles.css';
 
 type FieldProps = { surface: Surface; dispatch: Dispatch<UiAction> };
@@ -22,8 +23,6 @@ const kindsOf = (t: Messages): readonly ButtonGroupOption<MaskKind>[] => [
   { value: 'ellipse', label: t.maskEllipse },
   { value: 'polygon', label: t.maskPolygon },
 ];
-
-const describedBy = (...ids: readonly (string | undefined)[]): string => ids.filter((id) => id !== undefined).join(' ');
 
 const FlatHint = ({ id, text }: { id: string | undefined; text: string }) =>
   id === undefined ? null : (
