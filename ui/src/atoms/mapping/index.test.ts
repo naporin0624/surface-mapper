@@ -209,7 +209,7 @@ describe('importAtom', () => {
     const obs = fakeObs(mapping(10));
     const { store } = await opened(obs);
     const loads = obs.getMapping.mock.calls.length;
-    await expect(store.set(importAtom, { source: 'Map', generation: 0, uuid: null }, mapping(40))).resolves.toBe(true);
+    await expect(store.set(importAtom, { source: 'Map', generation: 0, uuid: null, arrival: 0 }, mapping(40))).resolves.toBe(true);
     expect(obs.getMapping.mock.calls.length).toBe(loads + 1);
   });
 
@@ -218,13 +218,13 @@ describe('importAtom', () => {
     const { store } = await opened(obs);
     const loads = obs.getMapping.mock.calls.length;
     obs.setMapping.mockResolvedValueOnce({ ok: false, error: 'nope' });
-    await expect(store.set(importAtom, { source: 'Map', generation: 0, uuid: null }, mapping(40))).resolves.toBe(false);
+    await expect(store.set(importAtom, { source: 'Map', generation: 0, uuid: null, arrival: 0 }, mapping(40))).resolves.toBe(false);
     expect(obs.getMapping.mock.calls.length).toBe(loads);
   });
 
   it.each([
-    ['another Mapping', { source: 'Other', generation: 0, uuid: null }],
-    ['the same name in another scene collection', { source: 'Map', generation: 1, uuid: null }],
+    ['another Mapping', { source: 'Other', generation: 0, uuid: null, arrival: 0 }],
+    ['the same name in another scene collection', { source: 'Map', generation: 1, uuid: null, arrival: 0 }],
   ])('sends nothing and tells so when the target is %s', async (_name, target) => {
     const obs = fakeObs(mapping(10));
     const { store } = await opened(obs);

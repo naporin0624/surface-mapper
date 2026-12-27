@@ -275,6 +275,16 @@ describe('obs client', () => {
     expect(f.listenerCount()).toBe(0);
   });
 
+  it('onInputCreated reports the name', () => {
+    const f = fakeSocket();
+    const cb = vi.fn();
+    const off = createClient(f.socket).onInputCreated(cb);
+    f.emit('InputCreated', { inputName: 'Map', inputUuid: 'u1', inputKind: 'surface_mapper_source' });
+    expect(cb).toHaveBeenCalledWith('Map');
+    off();
+    expect(f.listenerCount()).toBe(0);
+  });
+
   it('onInputRenamed reports the old and the new name', () => {
     const f = fakeSocket();
     const cb = vi.fn();

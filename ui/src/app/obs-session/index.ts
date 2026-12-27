@@ -5,6 +5,7 @@ import { DEFAULT_URL, STORAGE_KEYS } from '../../storage';
 import { createEmitter, type Emitter } from '../emitter';
 import { createStore, type Store } from '../store';
 import { createTerminator } from '../terminator';
+import { missArrivals, NO_ARRIVALS, type Arrivals } from './arrivals';
 import { createCatalog } from './catalog';
 import { createChangeGate } from './change-gate';
 import type { SwitchReason } from './collection-tracker';
@@ -26,6 +27,8 @@ export type ObsSessionState = {
   selectedSource: string | null;
   /** Which source each name stands for; a name is missing while OBS cannot tell. */
   uuids: SourceUuids;
+  /** Tells whether a name kept its source while OBS could not name it. */
+  arrivals: Arrivals;
   /** Where the lists came from; settings.url may already name the next OBS, and a null collection could not be named. */
   origin: { url: string; collection: string | null } | null;
   /** From a lost connection or a collection change until a list arrives: loads and writes wait. */
@@ -75,6 +78,7 @@ const initialState = (): ObsSessionState => ({
   inputs: [],
   selectedSource: null,
   uuids: new Map(),
+  arrivals: NO_ARRIVALS,
   origin: null,
   paused: false,
   stalled: false,
@@ -120,13 +124,21 @@ const wireParts = ({ connection, storage, setTimer, clearTimer }: ObsSessionDeps
     clearTimer,
     onChange: (conn) => {
       if (conn.kind !== 'open') gate.disconnected();
-      store.patch({ conn });
+      store.patch(conn.kind === 'open' ? { conn } : { conn, arrivals: missArrivals(store.get().arrivals) });
       if (conn.kind === 'open') gate.connected();
       events.emit({ type: 'connChanged', conn });
     },
   });
   return { catalog, driver, selection, gate };
 };
+
+/** What OBS announces about the inputs and the scene collection. */
+const createAnnounced = (gate: ReturnType<typeof createChangeGate>) => ({
+  inventoryChanged: gate.inventoryChanged,
+  inputCreated: gate.created,
+  collectionChanging: gate.start,
+  collectionChanged: gate.finish,
+});
 
 const restoreSettings = (storage: Storage, store: Store<ObsSessionState>): void => {
   const settings = readSettings(storage);
@@ -185,9 +197,7 @@ export const createObsSession = ({ connection, storage, setTimer, clearTimer }: 
     renameSource: whileAlive(gate.rename),
     reloadSources: gate.reloadSources,
     reloadInputs: catalog.reloadInputs,
-    inventoryChanged: gate.inventoryChanged,
-    collectionChanging: gate.start,
-    collectionChanged: gate.finish,
+    ...createAnnounced(gate),
     isDisposed: (): boolean => disposed,
     dispose,
     ...createTerminator(dispose),
