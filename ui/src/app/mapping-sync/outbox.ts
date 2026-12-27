@@ -17,6 +17,8 @@ export type OutboxDeps = {
   onSent: (requestId: string, json: string) => void;
   onSettled: () => void;
   onDrained: () => void;
+  /** Whether an import still waits for its answer and may give an edit back. */
+  importing: () => boolean;
   fail: (message: string) => void;
 };
 
@@ -26,7 +28,7 @@ export const createOutbox = (d: OutboxDeps) => {
   let draining = false;
 
   const finishDrain = (): void => {
-    if (!draining) return;
+    if (!draining || state.unsent() !== null || d.importing()) return;
     queue.dispose();
     d.onDrained();
   };
@@ -61,10 +63,10 @@ export const createOutbox = (d: OutboxDeps) => {
     return dropped;
   };
 
-  /** Flush what is pending; true when an unanswered edit keeps the outbox alive until it is delivered. */
+  /** Flush what is pending; true when an unanswered edit or import keeps the outbox alive until it is settled. */
   const release = (): boolean => {
     queue.flush();
-    draining = state.unsent() !== null;
+    draining = state.unsent() !== null || d.importing();
     if (!draining) queue.dispose();
     return draining;
   };
@@ -75,6 +77,7 @@ export const createOutbox = (d: OutboxDeps) => {
     reconnect: (): void => queue.onReconnect(),
     discard,
     release,
+    finishDrain,
     dispose: (): void => queue.dispose(),
   };
 };

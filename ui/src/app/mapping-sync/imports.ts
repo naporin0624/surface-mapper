@@ -1,0 +1,170 @@
+import type { Mapping } from '../../model/mapping';
+import type { ObsClient } from '../../obs/client';
+import { canonicalJson } from '../../editor/state';
+import { EMPTY_RESPONSE } from '../../i18n/localize-error';
+import type { SessionState } from './session-state';
+
+export type ImportsDeps = {
+  client: ObsClient;
+  source: string;
+  state: SessionState;
+  /** Sends an edit an import had displaced from the outbox. */
+  restore: (edit: Mapping) => void;
+  onSettled: () => void;
+  fail: (message: string) => void;
+};
+
+type Waiting = { order: number; mapping: Mapping; resolve: (accepted: boolean) => void };
+
+/** What the plugin holds after a reconnect; a null copy says nothing about the imports, so nothing may be sent over it. */
+export type Verdict = { copy: Mapping | null; error: string };
+
+/** The imports without an answer, oldest first. */
+const createWaitingList = () => {
+  let waiting: readonly Waiting[] = [];
+  return {
+    all: (): readonly Waiting[] => waiting,
+    add: (w: Waiting): void => {
+      waiting = [...waiting, w];
+    },
+    finish: (done: readonly Waiting[], accepted: boolean): void => {
+      waiting = waiting.filter((w) => !done.includes(w));
+      for (const w of done) w.resolve(accepted);
+    },
+  };
+};
+
+/** The newest edit the waiting imports took out of the outbox, and which import (by order) took it. */
+const createDisplaced = ({ state, restore }: Pick<ImportsDeps, 'state' | 'restore'>) => {
+  let held: { edit: Mapping; by: number } | null = null;
+
+  const take = (): Mapping | null => {
+    const edit = held?.edit ?? null;
+    held = null;
+    return edit;
+  };
+
+  return {
+    current: (): Mapping | null => held?.edit ?? null,
+    put: (edit: Mapping | null, by: number): void => {
+      if (edit !== null) held = { edit, by };
+    },
+    forget: (): boolean => take() !== null,
+    /** The plugin applied the import of this order, which supersedes every edit taken up to it. */
+    supersede: (applied: number): void => {
+      if (held !== null && held.by <= applied) held = null;
+    },
+    /** An edit that is no longer shown was replaced meanwhile and must not come back. */
+    giveBack: (): void => {
+      const edit = take();
+      if (edit !== null && state.unsent() === null && state.editor().mapping === edit) restore(edit);
+    },
+  };
+};
+
+/** Asks what the plugin holds, since the answers may never come; null leaves them to the next reconnect. */
+const createCheck = ({ client, source, state, fail }: Pick<ImportsDeps, 'client' | 'source' | 'state' | 'fail'>) => {
+  let token = 0;
+
+  const invalidate = (): void => {
+    token = token + 1;
+  };
+
+  const run = async (): Promise<Verdict | null> => {
+    invalidate();
+    const mine = token;
+    if (state.unsent() !== null) return { copy: null, error: EMPTY_RESPONSE };
+    const r = await client.getMapping(source);
+    if (mine !== token || !state.online()) return null;
+    if (r.ok) return { copy: r.mapping, error: EMPTY_RESPONSE };
+    if (r.transport !== true) return { copy: null, error: r.error };
+    fail(r.error);
+    return null;
+  };
+
+  return { run, invalidate };
+};
+
+/** How many of the waiting imports the plugin got to: the one it holds and those sent before it. */
+const appliedCount = (waiting: readonly Waiting[], copy: Mapping | null): number => {
+  const held = copy === null ? null : canonicalJson(copy);
+  return waiting.findLastIndex((w) => canonicalJson(w.mapping) === held) + 1;
+};
+
+type SettlementDeps = Pick<ImportsDeps, 'fail' | 'onSettled'> & { waiting: ReturnType<typeof createWaitingList>; displaced: ReturnType<typeof createDisplaced> };
+
+/** Ends waiting imports, and decides what becomes of the edit they displaced. */
+const createSettlement = ({ waiting, displaced, fail, onSettled }: SettlementDeps) => {
+  const accept = (applied: readonly Waiting[]): void => {
+    waiting.finish(applied, true);
+    applied.forEach((w) => displaced.supersede(w.order));
+  };
+
+  const refuse = (lost: readonly Waiting[], error: string): void => {
+    waiting.finish(lost, false);
+    if (lost.length > 0) fail(error);
+  };
+
+  /** An edit goes back only when no import is left that it could overwrite. */
+  const settle = (restorable: boolean): void => {
+    if (waiting.all().length === 0) {
+      if (restorable) displaced.giveBack();
+      else displaced.forget();
+    }
+    onSettled();
+  };
+
+  return { accept, refuse, settle };
+};
+
+/** Direct writes to the plugin; each is settled by its answer or, when that was lost, by the check after a reconnect. */
+export const createImports = (d: ImportsDeps) => {
+  const waiting = createWaitingList();
+  const displaced = createDisplaced(d);
+  const check = createCheck(d);
+  const { accept, refuse, settle } = createSettlement({ ...d, waiting, displaced });
+
+  let order = 0;
+
+  const deliver = async (w: Waiting): Promise<void> => {
+    const r = await d.client.setMapping(d.source, w.mapping);
+    if (!waiting.all().includes(w)) return;
+    if (r.ok) accept([w]);
+    else refuse([w], r.error);
+    settle(true);
+  };
+
+  const send = (mapping: Mapping, dropped: Mapping | null): Promise<boolean> => {
+    order = order + 1;
+    const mine = order;
+    displaced.put(dropped, mine);
+    return new Promise((resolve) => {
+      const w = { order: mine, mapping, resolve };
+      waiting.add(w);
+      void deliver(w);
+    });
+  };
+
+  const conclude = ({ copy, error }: Verdict): void => {
+    const all = waiting.all();
+    if (all.length === 0) return;
+    const applied = appliedCount(all, copy);
+    accept(all.slice(0, applied));
+    refuse(all.slice(applied), error);
+    settle(copy !== null);
+  };
+
+  return {
+    send,
+    check: check.run,
+    conclude,
+    pending: (): boolean => waiting.all().length > 0,
+    displaced: displaced.current,
+    forgetDisplaced: displaced.forget,
+    /** Stops a running check, as the source may no longer be the one it was; true when a displaced edit was lost. */
+    abandon: (): boolean => {
+      check.invalidate();
+      return displaced.forget();
+    },
+  };
+};
