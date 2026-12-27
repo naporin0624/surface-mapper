@@ -147,6 +147,16 @@ describe('reconnect with nothing unsent', () => {
     expect(editor()?.past).toHaveLength(2);
   });
 
+  it('keeps the history when the mapping changed only while online between two disconnects', async () => {
+    const edited = await editedMap();
+    const { obs, editor } = edited;
+    await dropAndRetry(edited);
+    obs.plugin.mapping = mapOf(surf('c', 0, 0));
+    obs.emit(obs.plugin.mapping);
+    await dropAndRetry(edited);
+    expect(editor()?.past).toHaveLength(1);
+  });
+
   it('shows the changed mapping even when a drag was held through the reconnect', async () => {
     const edited = await editedMap();
     edited.sync.dispatch({ type: 'dragStart' });
