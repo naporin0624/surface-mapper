@@ -1,6 +1,7 @@
 import { atom, type Getter } from 'jotai';
 import { atomWithRefresh } from 'jotai/utils';
 import type { LoadResult, MappingSyncState } from '../../app/mapping-sync';
+import type { ObsSession } from '../../app/obs-session';
 import type { Mapping } from '../../model/mapping';
 import type { Action, UiAction } from '../../editor/reducer';
 import type { EditorState } from '../../editor/state';
@@ -8,9 +9,10 @@ import { groupProblem, type GroupProblem } from '../../editor/grouping';
 import { namingOf, type Naming } from '../../editor/naming';
 import type { Messages } from '../../i18n/messages';
 import { messagesAtom } from '../../i18n/messages-atom';
+import { EMPTY_RESPONSE } from '../../i18n/localize-error';
 import { MAX_TREE_DEPTH } from '../../model/validate-tree';
 import { commandAtom } from '../command';
-import { instancesAtom } from '../instances';
+import { instancesAtom, type Instances } from '../instances';
 import { pruneCollapsedAtom } from '../layers';
 import { loadGenerationAtom, pausedAtom, resumesAtom, selectedSourceAtom } from '../session';
 import { streamAtom } from '../stream';
@@ -134,11 +136,37 @@ export const confirmImportTargetAtom = atom(null, (get, set, target: ImportTarge
   return false;
 });
 
+/** Calls back when OBS returns from a lost connection with other scenes: nobody can tell any more how an import ended. */
+const onAnswerLost = (session: ObsSession, cb: () => void): (() => void) => {
+  let dropped = false;
+  return session.subscribe((e) => {
+    if (e.type === 'connChanged' && e.conn.kind !== 'open') dropped = true;
+    if (e.type === 'collectionSwitched' && dropped) cb();
+  });
+};
+
+type ImportOutcome = 'accepted' | 'refused' | 'lost';
+
+/** Settles with the answer, or as lost once no answer can come. */
+const importOutcome = ({ session, sync }: Instances, mapping: Mapping): Promise<ImportOutcome> =>
+  new Promise((resolve) => {
+    const finish = (outcome: ImportOutcome): void => {
+      stop();
+      resolve(outcome);
+    };
+    const stop = onAnswerLost(session, () => finish('lost'));
+    const run = async (): Promise<void> => finish((await sync.applyImport(mapping)) ? 'accepted' : 'refused');
+    void run();
+  });
+
 /** Sends the import to the plugin and, only when accepted, reloads the target from it if it is still open. */
 export const importAtom = atom(null, async (get, set, target: ImportTarget, mapping: Mapping): Promise<boolean> => {
   if (!set(confirmImportTargetAtom, target)) return false;
-  const { sync } = get(instancesAtom);
-  const accepted = await sync.applyImport(mapping);
-  if (accepted && sync.getState().online && isStillOpen(get, target)) await sync.reload();
-  return accepted;
+  const instances = get(instancesAtom);
+  const { sync } = instances;
+  const outcome = await importOutcome(instances, mapping);
+  if (outcome === 'lost') set(reportErrorAtom, EMPTY_RESPONSE);
+  if (outcome !== 'accepted') return false;
+  if (sync.getState().online && isStillOpen(get, target)) await sync.reload();
+  return true;
 });

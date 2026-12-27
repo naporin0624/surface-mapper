@@ -3,6 +3,7 @@ import type { ObsClient } from '../../obs/client';
 import type { Action } from '../../editor/reducer';
 import { canonicalJson, type EditorState } from '../../editor/state';
 import { createDispatcher } from './dispatcher';
+import { createImports, type Verdict } from './imports';
 import { createOutbox } from './outbox';
 import { createOverlayControl } from './overlay';
 import { createReloader } from './reloader';
@@ -26,7 +27,7 @@ export type SessionDeps = {
   sendIntervalMs: number;
   nextRequestId: RequestIds;
   emit: (e: SessionEvent) => void;
-  /** Called once a closed session has delivered its last unsent edit. */
+  /** Called once a closed session has delivered its last unsent edit and settled its imports. */
   onDrained: () => void;
 };
 
@@ -62,6 +63,40 @@ const commit = (p: CommitParts, prev: EditorState, next: EditorState, action: Ac
   p.resync.update();
 };
 
+type DeliveryDeps = { session: SessionDeps; state: SessionState; onSent: (requestId: string, json: string) => void; onSettled: () => void; fail: (message: string) => void };
+
+/** The two ways to the plugin: edits through the outbox, and imports that displace what it holds. */
+const createDelivery = ({ session, state, onSent, onSettled, fail }: DeliveryDeps) => {
+  const { client, source, now, setTimer, clearTimer, nextRequestId, onDrained } = session;
+  const outbox = createOutbox({
+    client,
+    source,
+    state,
+    intervalMs: session.sendIntervalMs,
+    now,
+    setTimer,
+    clearTimer,
+    nextRequestId,
+    onSent,
+    onSettled,
+    onDrained,
+    importing: () => imports.pending(),
+    fail,
+  });
+  const imports = createImports({
+    client,
+    source,
+    state,
+    restore: (edit) => outbox.submit(edit, false),
+    onSettled: () => {
+      onSettled();
+      outbox.finishDrain();
+    },
+    fail,
+  });
+  return { outbox, imports };
+};
+
 /** The collaborating parts of one source session, wired together. Starts nothing. */
 const createSessionParts = (d: SessionDeps) => {
   const { client, source } = d;
@@ -80,21 +115,9 @@ const createSessionParts = (d: SessionDeps) => {
     emit: (editor) => d.emit({ type: 'editorChanged', editor }),
   });
   const applyPlugin = (action: Action): void => dispatcher.dispatch(action);
-  const read = (): ResyncSnapshot => ({ editor: state.editor(), online: state.online(), unsent: state.unsent() });
+  const read = (): ResyncSnapshot => ({ editor: state.editor(), online: state.online(), unsent: state.unsent() ?? imports.displaced() });
   const resync = createResync({ client, source, idleMs: d.idleMs, ...timers, read, applyRemote: (mapping) => applyPlugin({ type: 'resynced', mapping }) });
-  const outbox = createOutbox({
-    client,
-    source,
-    state,
-    intervalMs: d.sendIntervalMs,
-    now: d.now,
-    ...timers,
-    nextRequestId: d.nextRequestId,
-    onSent: (requestId, json) => applyPlugin({ type: 'sent', requestId, json }),
-    onSettled: resync.update,
-    onDrained: d.onDrained,
-    fail,
-  });
+  const { outbox, imports } = createDelivery({ session: d, state, onSent: (requestId, json) => applyPlugin({ type: 'sent', requestId, json }), onSettled: () => resync.update(), fail });
   const applyFetched = (action: Action): void => {
     state.setMappingAtDisconnect(null);
     applyPlugin(action);
@@ -109,32 +132,13 @@ const createSessionParts = (d: SessionDeps) => {
     fail,
   });
 
-  return { state, dispatcher, overlay, outbox, reloader, resync, applyPlugin, fail };
+  return { state, dispatcher, overlay, outbox, imports, reloader, resync, applyPlugin };
 };
 
 type Parts = ReturnType<typeof createSessionParts>;
 
-const reconnectLive = async (p: Parts): Promise<void> => {
-  p.resync.update();
-  p.overlay.sendSelection();
-  if (p.state.unsent() === null) {
-    await p.reloader.reloadAfterReconnect();
-    return;
-  }
-  p.state.setMappingAtDisconnect(null);
-  p.outbox.reconnect();
-  await p.reloader.refreshOverlay();
-};
-
-const importMapping = async (p: Parts, client: ObsClient, source: string, mapping: Mapping): Promise<boolean> => {
-  // the import supersedes whatever the queue was holding; drop it so it cannot overwrite the import later
-  const dropped = p.outbox.discard();
-  const r = await client.setMapping(source, mapping);
-  if (r.ok) return true;
-  p.fail(r.error);
-  if (dropped !== null && p.state.unsent() === null && !p.state.closed()) p.outbox.submit(dropped, false);
-  return false;
-};
+/** The import supersedes whatever the queue was holding, which would otherwise overwrite it later. */
+const importMapping = (p: Parts, mapping: Mapping): Promise<boolean> => p.imports.send(mapping, p.outbox.discard());
 
 const goOffline = (p: Parts): void => {
   p.state.setOnline(false);
@@ -143,10 +147,27 @@ const goOffline = (p: Parts): void => {
   p.resync.update();
 };
 
+const refreshLive = async (p: Parts): Promise<void> => {
+  if (p.state.unsent() === null) {
+    await p.reloader.reloadAfterReconnect();
+    return;
+  }
+  p.state.setMappingAtDisconnect(null);
+  await p.reloader.refreshOverlay();
+};
+
+const NO_IMPORTS: Verdict = { copy: null, error: '' };
+
 const reconnect = async (p: Parts): Promise<void> => {
   p.state.setOnline(true);
-  if (p.state.closed()) p.outbox.reconnect();
-  else await reconnectLive(p);
+  p.resync.update();
+  p.overlay.sendSelection();
+  // checked before anything is resent, or the plugin would no longer hold what the import left
+  const verdict = p.imports.pending() ? await p.imports.check() : NO_IMPORTS;
+  if (verdict === null) return;
+  p.outbox.reconnect();
+  p.imports.conclude(verdict);
+  if (!p.state.closed()) await refreshLive(p);
 };
 
 const begin = (p: Parts, cachedMapping: Mapping | undefined): void => {
@@ -156,7 +177,7 @@ const begin = (p: Parts, cachedMapping: Mapping | undefined): void => {
   p.overlay.announce();
 };
 
-/** Flushes the outbox and detaches; true while an unanswered edit keeps it alive until delivered to this source. */
+/** Flushes the outbox and detaches; true while an unanswered edit or import keeps it alive until settled with this source. */
 const close = (p: Parts): boolean => {
   p.state.markClosed();
   p.reloader.invalidate();
@@ -168,6 +189,7 @@ const close = (p: Parts): boolean => {
 
 /** Gives the unsent edit to the session that replaces this one and retires this one without sending. */
 const handOver = (p: Parts): Mapping | null => {
+  p.imports.forgetDisplaced();
   const unsent = p.outbox.discard();
   p.outbox.dispose();
   return unsent;
@@ -178,7 +200,8 @@ const abandon = (p: Parts): boolean => {
   p.state.markClosed();
   p.reloader.invalidate();
   p.resync.dispose();
-  return handOver(p) !== null;
+  const displaced = p.imports.abandon();
+  return handOver(p) !== null || displaced;
 };
 
 const followOverlay = (p: Parts, overlayEnabled: boolean | undefined): void => {
@@ -215,7 +238,8 @@ export const createSourceSession = (d: SessionDeps) => {
     applyRemote: (mapping: Mapping, overlayEnabled: boolean | undefined, requestId: string | null): void => applyRemote(p, mapping, overlayEnabled, requestId),
     applyStaleEcho: (overlayEnabled: boolean | undefined): void => applyStaleEcho(p, overlayEnabled),
     adoptOverlay: p.overlay.adopt,
-    applyImport: (mapping: Mapping): Promise<boolean> => importMapping(p, d.client, d.source, mapping),
+    applyImport: (mapping: Mapping): Promise<boolean> => importMapping(p, mapping),
+    importing: p.imports.pending,
     close: (): boolean => close(p),
     handOver: (): Mapping | null => handOver(p),
     /** Takes over an edit another session of this source had not delivered yet. */
