@@ -96,16 +96,18 @@ describe('IndexedDB underlay store scope', () => {
   });
 });
 
+const RENAMES: [string, MappingRename, UnderlayKey][] = [
+  ['a Mapping', { kind: 'source', url: 'ws://one', collection: 'Main', from: 'Map', to: 'Wall' }, keyOf('Wall')],
+  ['a collection', { kind: 'collection', url: 'ws://one', from: 'Main', to: 'Renamed' }, keyOf('Map', 'Renamed')],
+];
+
+const textAt = async (store: UnderlayStore, key: UnderlayKey): Promise<string | null> => (await (await store.load(key))?.blob.text()) ?? null;
+
 describe.each([
   ['IndexedDB', () => createIdbUnderlayStore(new IDBFactory())],
   ['memory', createMemoryUnderlayStore],
 ])('%s underlay store renames', (_label, create) => {
-  const textAt = async (store: UnderlayStore, key: UnderlayKey): Promise<string | null> => (await (await store.load(key))?.blob.text()) ?? null;
-
-  it.each<[string, MappingRename, UnderlayKey]>([
-    ['a Mapping', { kind: 'source', url: 'ws://one', collection: 'Main', from: 'Map', to: 'Wall' }, keyOf('Wall')],
-    ['a collection', { kind: 'collection', url: 'ws://one', from: 'Main', to: 'Renamed' }, keyOf('Map', 'Renamed')],
-  ])('%s with its image and settings, over what was left there, and nothing else', async (_name, rename, renamed) => {
+  it.each(RENAMES)('%s with its image and settings, over what was left there, and nothing else', async (_name, rename, renamed) => {
     const store = create();
     const others = [keyOf('Other', 'Else'), keyOf('Map', 'Else'), keyOf('Map', 'Main', 'ws://two'), keyOf('Map', null), keyOf('Main', null)];
     for (const key of others) await store.saveImage(key, image(JSON.stringify(key)));
@@ -116,8 +118,52 @@ describe.each([
     expect(await textAt(store, renamed)).toBe('own');
     expect(await store.load(keyOf('Map'))).toBeNull();
     for (const key of others) expect(await textAt(store, key)).toBe(JSON.stringify(key));
+  });
+
+  it.each(RENAMES)('%s without an image, and leaves nothing of what was there', async (_name, rename, renamed) => {
+    const store = create();
+    await store.saveImage(renamed, image('leftover'));
     await store.rename(rename);
     expect(await store.load(renamed)).toBeNull();
+  });
+});
+
+describe('IndexedDB underlay store shared by two docks', () => {
+  const setup = () => {
+    const clock = { now: 1_000_000 };
+    const factory = new IDBFactory();
+    const dock = () => createIdbUnderlayStore(factory, () => clock.now);
+    return { clock, one: dock(), two: dock() };
+  };
+
+  it.each(RENAMES)('keeps the image when both tell of the same rename of %s', async (_name, rename, renamed) => {
+    const { clock, one, two } = setup();
+    await one.saveImage(keyOf('Map'), image('own'));
+    await one.rename(rename);
+    clock.now += 5000;
+    await two.rename(rename);
+    expect(await textAt(one, renamed)).toBe('own');
+  });
+
+  it.each(RENAMES)('follows the names back and forth when both tell of every rename of %s', async (_name, rename, renamed) => {
+    const { one, two } = setup();
+    const back = { ...rename, from: rename.to, to: rename.from };
+    await one.saveImage(keyOf('Map'), image('own'));
+    for (const step of [rename, back, rename]) {
+      await one.rename(step);
+      await two.rename(step);
+    }
+    expect(await textAt(one, renamed)).toBe('own');
+    expect(await one.load(keyOf('Map'))).toBeNull();
+  });
+
+  it.each(RENAMES)('replaces the image when %s of the same names is renamed later', async (_name, rename, renamed) => {
+    const { clock, one } = setup();
+    await one.saveImage(keyOf('Map'), image('leftover'));
+    await one.rename(rename);
+    clock.now += 60_000;
+    await one.rename(rename);
+    expect(await one.load(renamed)).toBeNull();
   });
 });
 

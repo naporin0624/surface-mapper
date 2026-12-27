@@ -184,6 +184,29 @@ describe('the underlay and the collapsed groups', () => {
     expect(made.shown()).toBe('a.png');
   });
 
+  it('of a leftover go at once, before a list arrives', async () => {
+    const made = await opened();
+    await made.select('Other');
+    await made.choose('leftover.png');
+    delete made.sources['Other'];
+    made.world.rename('Map', 'Other');
+    expect(made.shown()).toBeNull();
+    await settle();
+    expect(made.shown()).toBeNull();
+  });
+
+  it('stay in the collection that was left when a rename arrives before the list of the new one', async () => {
+    const made = await opened();
+    await made.choose('a.png');
+    made.world.switchTo('B');
+    made.obs.renameInput('Map', 'Wall');
+    await settle();
+    made.world.switchTo('A');
+    await settle();
+    await made.select('Map');
+    expect(made.shown()).toBe('a.png');
+  });
+
   it('stay removed when the removal came after a file still being checked', async () => {
     const made = await opened();
     await made.choose('a.png');
