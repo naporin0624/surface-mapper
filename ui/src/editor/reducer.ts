@@ -12,7 +12,7 @@ import { inputRenamed } from './input-renamed';
 import { isLaidOut, movableItems, moveItem, tileableSurfaceIds } from './items';
 import type { Naming } from './naming';
 import { duplicateItems, removeItems } from './structure';
-import { isFiniteMask, removeVertex } from './mask-edit';
+import { isFiniteMask, nudgeVertex, removeVertex } from './mask-edit';
 import { tiledGroup } from './tile-group';
 import { canonicalJson, emptySelection, initialEditorState, type CornerIndex, type EditorState, type InFlightEntry, type Selection, type ShapeEdit } from './state';
 
@@ -193,19 +193,35 @@ const nudgedCorner = (m: Mapping, corner: NonNullable<Selection['corner']>, dx: 
   return p === undefined ? m : followCorner(m, corner.surfaceId, corner.index, [p[0] + dx, p[1] + dy]);
 };
 
+type ChosenVertex = ShapeEdit & { vertex: number };
+
+const chosenVertex = ({ shapeEdit }: EditorState): ChosenVertex | null => (shapeEdit === null || shapeEdit.vertex === null ? null : { ...shapeEdit, vertex: shapeEdit.vertex });
+
+const nudgedVertex = (m: Mapping, edit: ChosenVertex, delta: Point): Mapping => {
+  const surface = m.surfaces.find((x) => x.id === edit.surfaceId);
+  if (surface?.mask?.type !== 'polygon') return m;
+  const next = nudgeVertex(surface.corners, surface.mask, edit.vertex, delta);
+  return next === surface.mask ? m : masked(m, edit.surfaceId, next);
+};
+
 const nudged = (s: EditorState, dx: number, dy: number): Mapping => {
   const { corner } = s.selection;
   if (corner !== null) return nudgedCorner(s.mapping, corner, dx, dy);
+  const vertex = chosenVertex(s);
+  if (vertex !== null) return nudgedVertex(s.mapping, vertex, [dx, dy]);
   const items = movableItems(s.mapping, s.selection);
   return moveAll(s.mapping, new Map(items.map((i): [string, Point] => [i.id, [dx, dy]])));
 };
 
-const continuesRun = ({ nudgeRun, mapping, selection }: EditorState): boolean => nudgeRun !== null && nudgeRun.mapping === mapping && nudgeRun.selection === selection;
+const continuesRun = ({ nudgeRun, mapping, selection, shapeEdit }: EditorState): boolean =>
+  nudgeRun !== null && nudgeRun.mapping === mapping && nudgeRun.selection === selection && nudgeRun.shapeEdit === shapeEdit;
+
+const hasNudgeTarget = (s: EditorState): boolean => s.selection.corner !== null || chosenVertex(s) !== null || movableItems(s.mapping, s.selection).length > 0;
 
 /** One key press is one undo step: repeats of a held key extend the step the press recorded. */
 const nudgeCommitted = (s: EditorState, next: Mapping, repeat: boolean): EditorState => {
   const moved = repeat && continuesRun(s) ? replaceLive(s, next) : commit(s, next);
-  return moved === s ? s : { ...moved, nudgeRun: { mapping: moved.mapping, selection: moved.selection } };
+  return moved === s ? s : { ...moved, nudgeRun: { mapping: moved.mapping, selection: moved.selection, shapeEdit: moved.shapeEdit } };
 };
 
 const aligned = (s: EditorState, mode: AlignMode): Mapping => {
@@ -349,7 +365,7 @@ const handlers: Handlers = {
         ),
   dragItems: (s, a) => replaceLive(s, moveAll(s.mapping, new Map(a.ids.map((id): [string, Point] => [id, [a.dx, a.dy]])))),
   dragEnd: (s) => (s.dragging ? dragEnded(s) : s),
-  nudge: (s, a) => (s.selection.corner === null && movableItems(s.mapping, s.selection).length === 0 ? s : nudgeCommitted(s, nudged(s, a.dx, a.dy), a.repeat === true)),
+  nudge: (s, a) => (hasNudgeTarget(s) ? nudgeCommitted(s, nudged(s, a.dx, a.dy), a.repeat === true) : s),
   setCorner: (s, a) => commit(s, followCorner(s.mapping, a.surfaceId, a.index, a.to)),
   setBounds: (s, a) =>
     commit(

@@ -1,3 +1,4 @@
+import { quadToUnit, unitToQuad } from '../geometry/homography';
 import { MASK_MAX_POINTS, MASK_MIN_POINTS, type EllipseMask, type Mask, type Point, type PolygonMask, type Surface } from '../model/mapping';
 
 export type MaskKind = 'none' | 'ellipse' | 'polygon';
@@ -45,6 +46,14 @@ const maskValues = (m: Mask): readonly number[] => {
 export const isFiniteMask = (m: Mask): boolean => maskValues(m).every(Number.isFinite);
 
 export const moveVertex = (m: PolygonMask, i: number, to: Point): PolygonMask => ({ ...m, points: m.points.map((p, k) => (k === i ? to : p)) });
+
+/** The polygon with vertex `i` moved by canvas px, or the same one when the quad cannot map it. */
+export const nudgeVertex = (corners: Surface['corners'], m: PolygonMask, i: number, [dx, dy]: Point): PolygonMask => {
+  const unit = m.points[i];
+  const at = unit === undefined ? null : unitToQuad(corners, unit);
+  const to = at === null ? null : quadToUnit(corners, [at[0] + dx, at[1] + dy]);
+  return to === null ? m : moveVertex(m, i, to);
+};
 
 export const insertVertex = (m: PolygonMask, edge: number, at: Point): PolygonMask =>
   m.points.length >= MASK_MAX_POINTS ? m : { ...m, points: [...m.points.slice(0, edge + 1), at, ...m.points.slice(edge + 1)] };

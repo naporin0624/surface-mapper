@@ -291,6 +291,18 @@ describe('MaskFields vertex add and undo', () => {
   });
 });
 
+describe('MaskFields vertex nudged on the stage', () => {
+  beforeEach(stubResizeObserver);
+
+  it('lets the arrow keys on the stage move the chosen vertex', async () => {
+    const user = await choose('頂点 1');
+    screen.getByRole('application').focus();
+    await user.keyboard('{ArrowRight}{Shift>}{ArrowDown}{/Shift}');
+    const field = (name: string): string => screen.getByRole<HTMLInputElement>('spinbutton', { name }).value;
+    expect([field('X'), field('Y')]).toEqual(['1', '10']);
+  });
+});
+
 describe('MaskFields flat surface', () => {
   const flat = (width: number, height: number, mask: Mask, shapeEdit: ShapeEdit | null = null) => {
     render(<MaskFields surface={{ ...surf('a', 0, 0, width, height), mask }} shapeEdit={shapeEdit} dispatch={vi.fn()} />);
