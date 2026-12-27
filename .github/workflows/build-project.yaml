@@ -160,10 +160,12 @@ jobs:
       - name: Check UI In Bundle 🔍
         run: |
           : Check UI In Bundle 🔍
-          local index=release/${{ needs.check-event.outputs.config }}/${{ steps.setup.outputs.pluginName }}.plugin/Contents/Resources/ui/index.html
-          if [[ ! -f ${index} ]] {
-            print "::error::UI missing from the plugin bundle: ${index}"
-            exit 1
+          local ui=release/${{ needs.check-event.outputs.config }}/${{ steps.setup.outputs.pluginName }}.plugin/Contents/Resources/ui
+          for file (index.html THIRD_PARTY_NOTICES.txt) {
+            if [[ ! -s ${ui}/${file} ]] {
+              print "::error::UI file missing from the plugin bundle: ${ui}/${file}"
+              exit 1
+            }
           }
 
       - name: Package Plugin 📀
@@ -282,6 +284,11 @@ jobs:
             echo "::error::UI missing from the install tree under release/${{ needs.check-event.outputs.config }}"
             exit 1
           fi
+          notices="$(dirname "${index}")/THIRD_PARTY_NOTICES.txt"
+          if [[ ! -s "${notices}" ]]; then
+            echo "::error::Third-party notices missing from the install tree: ${notices}"
+            exit 1
+          fi
 
       - name: Package Plugin 📀
         uses: ./.github/actions/package-plugin
@@ -358,10 +365,12 @@ jobs:
       - name: Check UI In Install Tree 🔍
         run: |
           # Check UI In Install Tree 🔍
-          $Index = "release/${{ needs.check-event.outputs.config }}/${{ steps.setup.outputs.pluginName }}/data/ui/index.html"
-          if ( -not (Test-Path -Path $Index -PathType Leaf) ) {
-            Write-Output "::error::UI missing from the install tree: ${Index}"
-            exit 1
+          $Ui = "release/${{ needs.check-event.outputs.config }}/${{ steps.setup.outputs.pluginName }}/data/ui"
+          foreach ( $File in @('index.html', 'THIRD_PARTY_NOTICES.txt') ) {
+            if ( -not (Test-Path -Path "${Ui}/${File}" -PathType Leaf) ) {
+              Write-Output "::error::UI file missing from the install tree: ${Ui}/${File}"
+              exit 1
+            }
           }
 
       - name: Package Plugin 📀
@@ -378,10 +387,11 @@ jobs:
           $Name = "${{ steps.setup.outputs.pluginName }}"
           $Zip = "release/${Name}-${{ steps.setup.outputs.pluginVersion }}-windows-x64.zip"
           $Archive = [System.IO.Compression.ZipFile]::OpenRead((Resolve-Path -Path $Zip).Path)
-          $Found = $Archive.Entries | Where-Object { ($_.FullName -replace '\\', '/') -eq "${Name}/data/ui/index.html" }
+          $Entries = $Archive.Entries | ForEach-Object { $_.FullName -replace '\\', '/' }
           $Archive.Dispose()
-          if ( -not $Found ) {
-            Write-Output "::error::UI missing from the package: ${Zip}"
+          $Missing = @('index.html', 'THIRD_PARTY_NOTICES.txt') | Where-Object { $Entries -notcontains "${Name}/data/ui/$_" }
+          if ( $Missing ) {
+            Write-Output "::error::UI files missing from the package ${Zip}: ${Missing}"
             exit 1
           }
 
@@ -409,7 +419,7 @@ jobs:
           }
           Invoke-Silently (Resolve-Path -Path $Installer).Path 'install.log'
 
-          foreach ( $Required in @("bin\64bit\${Name}.dll", 'data\ui\index.html') ) {
+          foreach ( $Required in @("bin\64bit\${Name}.dll", 'data\ui\index.html', 'data\ui\THIRD_PARTY_NOTICES.txt') ) {
             if ( -not (Test-Path -Path (Join-Path $AppDir $Required) -PathType Leaf) ) {
               Write-Output "::error::installer did not install {app}\${Required}"
               exit 1

@@ -254,7 +254,7 @@ export const en: SiteMessages = {
               ],
               links: [{ href: '#skills', label: 'See the skills below' }],
             },
-            { q: 'What about price and license?', a: ['It is open source under GPL-2.0, and free.'] },
+            { q: 'What about price and license?', a: ['It is open source under GPL-2.0-or-later, and free.'] },
           ],
         },
       ],

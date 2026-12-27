@@ -16,7 +16,8 @@
     "verbatimModuleSyntax": true,
     "skipLibCheck": true,
     "resolveJsonModule": true,
-    "noEmit": true
+    "noEmit": true,
+    "allowImportingTsExtensions": true
   },
-  "include": ["src/**/*", "*.config.ts", "styled-system/**/*"]
+  "include": ["src/**/*", "build/**/*", "*.config.ts", "styled-system/**/*"]
 }

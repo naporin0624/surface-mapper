@@ -1,5 +1,6 @@
 import react from '@vitejs/plugin-react';
 import { defineConfig, type Plugin } from 'vite';
+import { thirdPartyNotices } from './build/third-party-notices/index.ts';
 
 // Chromium refuses type="module" scripts (and crossorigin) on file:// pages, so emit a classic
 // deferred script instead and drop crossorigin from the stylesheet link; the bundle is a single IIFE
@@ -19,7 +20,7 @@ const classicScript = (): Plugin => ({
 // base './' and outDir ../data/ui: the plugin bundle serves the UI via file://
 export default defineConfig({
   base: './',
-  plugins: [react(), classicScript()],
+  plugins: [react(), classicScript(), thirdPartyNotices()],
   build: {
     outDir: '../data/ui',
     emptyOutDir: true,

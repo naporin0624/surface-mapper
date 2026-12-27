@@ -8,7 +8,7 @@
   },
   "homepage": "https://github.com/naporin0624/surface-mapper",
   "repository": "https://github.com/naporin0624/surface-mapper",
-  "license": "GPL-2.0",
+  "license": "GPL-2.0-or-later",
   "keywords": [
     "obs",
     "obs-websocket",
