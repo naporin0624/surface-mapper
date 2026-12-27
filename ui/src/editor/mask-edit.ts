@@ -49,6 +49,12 @@ export const moveVertex = (m: PolygonMask, i: number, to: Point): PolygonMask =>
 export const insertVertex = (m: PolygonMask, edge: number, at: Point): PolygonMask =>
   m.points.length >= MASK_MAX_POINTS ? m : { ...m, points: [...m.points.slice(0, edge + 1), at, ...m.points.slice(edge + 1)] };
 
+export const edgeMidpoint = (m: PolygonMask, edge: number): Point => {
+  const [ax, ay] = m.points[edge] as Point;
+  const [bx, by] = m.points[(edge + 1) % m.points.length] as Point;
+  return [(ax + bx) / 2, (ay + by) / 2];
+};
+
 export const removeVertex = (m: PolygonMask, i: number): PolygonMask => (m.points.length <= MASK_MIN_POINTS ? m : { ...m, points: m.points.filter((_, k) => k !== i) });
 
 // Moves one edge to `at`, keeping the opposite edge fixed; returns [start, length].

@@ -266,6 +266,9 @@ const InspectorCases = () => (
     <Case title="MaskFields / 多角形（頂点 2 を選択）">
       <MaskFields surface={{ ...surf('a', 0, 0, 500, 300), mask: initialMask('polygon') }} shapeEdit={{ surfaceId: 'a', vertex: 1 }} dispatch={noop} />
     </Case>
+    <Case title="MaskFields / 多角形（頂点を未選択）">
+      <MaskFields surface={{ ...surf('a', 0, 0, 500, 300), mask: initialMask('polygon') }} shapeEdit={{ surfaceId: 'a', vertex: null }} dispatch={noop} />
+    </Case>
   </>
 );
 
