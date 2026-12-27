@@ -130,6 +130,17 @@ describe('the overlay this dock turned on', () => {
       expect(obs.shown()).toEqual(['Wall']);
     });
 
+    it('is left to whoever turned it on again before the new name was opened', async () => {
+      const obs = obsWith('Map', 'Other');
+      const { sync } = await mountShown(obs);
+      obs.rename('Map', 'Wall');
+      obs.setFlag('Wall', false);
+      obs.setFlag('Wall', true);
+      await open(sync, 'Wall');
+      await open(sync, 'Other');
+      expect(obs.shown()).toEqual(['Wall']);
+    });
+
     it('is not affected by the rename of another source', async () => {
       const obs = obsWith('Map', 'Other');
       const { sync } = await mountShown(obs);
@@ -183,6 +194,16 @@ describe('the overlay this dock turned on', () => {
       await open(sync, 'Wall');
       await open(sync, 'Other');
       expect(obs.shown()).toEqual([]);
+    });
+
+    it('is left to whoever turned it on again before the Mapping was opened', async () => {
+      const obs = obsWith('Map', 'Other');
+      const { sync } = await abandoned(obs);
+      obs.setFlag('Map', false);
+      obs.setFlag('Map', true);
+      await open(sync, 'Map');
+      await open(sync, 'Other');
+      expect(obs.shown()).toEqual(['Map']);
     });
 
     it('is given up when the Mapping of that name opens without an overlay', async () => {

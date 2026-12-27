@@ -51,10 +51,6 @@ const routeToActive = (current: () => SourceSession | null, nonce: string) => ({
     if (isLateEcho(s, requestId, nonce)) s.applyStaleEcho(overlayEnabled);
     else s.applyRemote(mapping, overlayEnabled, requestId);
   },
-  onOverlay: (source: string, enabled: boolean): void => {
-    const s = current();
-    if (s?.source === source) s.adoptOverlay(enabled);
-  },
 });
 
 /** Fetch only: one GetMapping, touching neither the active session nor any listener. */
@@ -122,7 +118,12 @@ export const createMappingSync = (deps: MappingSyncDeps) => {
   };
 
   const nonce = deps.instanceNonce ?? randomNonce();
-  const feed = createPluginFeed({ client: deps.client, ...routeToActive(() => switcher.current(), nonce), onRenamed: (from, to) => switcher.sourceRenamed(from, to) });
+  const feed = createPluginFeed({
+    client: deps.client,
+    ...routeToActive(() => switcher.current(), nonce),
+    onOverlay: (source, enabled) => switcher.overlayChanged(source, enabled),
+    onRenamed: (from, to) => switcher.sourceRenamed(from, to),
+  });
 
   const switcher = createSwitcher(switcherDeps(deps, nonce, feed, emit));
 

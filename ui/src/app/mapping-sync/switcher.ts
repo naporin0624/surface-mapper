@@ -134,6 +134,15 @@ export const createSwitcher = (d: SwitcherDeps) => {
     claims.sourceRenamed(from, to);
   };
 
+  /** An overlay turned off elsewhere is no longer this dock's, even with no session open under its name. */
+  const overlayChanged = (source: string, enabled: boolean): void => {
+    const active = slot.current();
+    if (active?.source === source) active.adoptOverlay(enabled);
+    if (enabled) return;
+    claims.take(source);
+    if (active?.ownedOverlay() === source) active.disownOverlay();
+  };
+
   const dispose = (): void => {
     leave();
     slot.dispose();
@@ -147,6 +156,7 @@ export const createSwitcher = (d: SwitcherDeps) => {
     close,
     abandonAll,
     sourceRenamed,
+    overlayChanged,
     goOffline: connectivity.goOffline,
     reconnect: connectivity.reconnect,
     startResync: slot.startResync,
