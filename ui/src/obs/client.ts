@@ -27,8 +27,8 @@ export interface ObsClient {
   setMapping(sourceName: string, mapping: Mapping, requestId?: string): Promise<VendorResult<{}>>;
   setOverlay(sourceName: string, state: OverlayState): Promise<VendorResult<{}>>;
   screenshot(sourceName: string, width: number): Promise<string>;
-  /** Names of OBS inputs that can be assigned to a surface (Mapping sources excluded); [] on failure. */
-  listInputs(): Promise<string[]>;
+  /** Names of OBS inputs that can be assigned to a surface (Mapping sources excluded); null when they cannot be listed. */
+  listInputs(): Promise<string[] | null>;
   onMappingChanged(cb: MappingChangedHandler): () => void;
   onOverlayChanged(cb: (sourceName: string, enabled: boolean) => void): () => void;
   /** Fires when the set of OBS inputs (Mapping sources included) may have changed. */
@@ -117,13 +117,13 @@ export type ObsConnection = {
   onClose(cb: (code: number) => void): () => void;
 };
 
-const listInputNames = async (obs: ObsSocket): Promise<string[]> => {
+const listInputNames = async (obs: ObsSocket): Promise<string[] | null> => {
   try {
     const res = await obs.call('GetInputList');
     return res.inputs.flatMap((i) => (i['inputKind'] === MAPPING_INPUT_KIND || typeof i['inputName'] !== 'string' ? [] : [i['inputName']]));
   } catch (e) {
     console.warn('GetInputList failed', e);
-    return [];
+    return null;
   }
 };
 

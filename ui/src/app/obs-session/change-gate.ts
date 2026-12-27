@@ -65,7 +65,10 @@ const createGatedCommands = ({ store, catalog, selection }: Pick<ChangeGateDeps,
     const unfinished = change.changing();
     if (unfinished && !store.get().stalled) return Promise.resolve();
     change.end();
-    if (unfinished) void catalog.reloadInputs();
+    if (unfinished) {
+      catalog.invalidate();
+      void catalog.reloadInputs();
+    }
     return catalog.reloadSources();
   },
   /** Ignored while changing, when the lists are partial. */
@@ -106,6 +109,7 @@ export const createChangeGate = ({ store, events, catalog, selection, setTimer, 
       changedSinceConnect = true;
       change.end();
       selection.collection.announce();
+      catalog.invalidate();
       pause();
     },
     /** The next connection starts clean; answers from this one are stale. */

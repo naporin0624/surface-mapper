@@ -137,7 +137,7 @@ const restoreSettings = (storage: Storage, store: Store<ObsSessionState>): void 
  * Construction does nothing and getState() returns defaults until start() restores the stored settings and connects.
  * connect(settings) persists them and reconnects; both retry with backoff until disconnect()/dispose().
  * Source and input lists load only via reloadSources()/reloadInputs(); a source is selected only from a list or by the user.
- * After a reconnect, reloadSources() retries a failed list a few times before the failure ends the pause.
+ * reloadInputs() retries a failed list a few times; after a reconnect, reloadSources() does too before the failure ends the pause.
  */
 export const createObsSession = ({ connection, storage, setTimer, clearTimer }: ObsSessionDeps) => {
   const store = createStore(initialState());

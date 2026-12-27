@@ -243,6 +243,15 @@ describe('obs client', () => {
     expect(f.call).toHaveBeenCalledWith('GetInputList', { inputKind: 'surface_mapper_source' });
   });
 
+  it('listInputs tells an OBS without inputs from a request that failed', async () => {
+    const f = fakeSocket();
+    f.call.mockResolvedValueOnce({ inputs: [] });
+    expect(await createClient(f.socket).listInputs()).toEqual([]);
+    f.call.mockRejectedValueOnce(new Error('not ready'));
+    vi.spyOn(console, 'warn').mockImplementationOnce(() => undefined);
+    expect(await createClient(f.socket).listInputs()).toBeNull();
+  });
+
   it('listMappingUuids tells an OBS that names no uuids from a request that failed', async () => {
     const f = fakeSocket();
     f.call.mockResolvedValueOnce({ inputs: [{ inputName: 'Map' }] });
