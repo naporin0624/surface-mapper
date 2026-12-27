@@ -37,6 +37,8 @@ export interface ObsClient {
   getSceneCollection(): Promise<string | null>;
   /** Every scene collection; null, or no such method, when they cannot be listed. */
   listSceneCollections?(): Promise<string[] | null>;
+  /** The OBS uuid of every Mapping source by name; null, or no such method, when they cannot be told. */
+  listMappingUuids?(): Promise<ReadonlyMap<string, string> | null>;
   /** From here until onCollectionChanged the input lists are partial. */
   onCollectionChanging(cb: () => void): () => void;
   onCollectionChanged(cb: () => void): () => void;
@@ -106,6 +108,18 @@ const listInputNames = async (obs: ObsSocket): Promise<string[]> => {
   } catch (e) {
     console.warn('GetInputList failed', e);
     return [];
+  }
+};
+
+/** obs-websocket names no uuid before 5.4. */
+const mappingUuids = async (obs: ObsSocket): Promise<ReadonlyMap<string, string> | null> => {
+  try {
+    const { inputs } = await obs.call('GetInputList', { inputKind: MAPPING_INPUT_KIND });
+    const pairs = inputs.flatMap(({ inputName, inputUuid }): [string, string][] => (typeof inputName === 'string' && typeof inputUuid === 'string' ? [[inputName, inputUuid]] : []));
+    return pairs.length === inputs.length ? new Map(pairs) : null;
+  } catch (e) {
+    console.warn('GetInputList failed', e);
+    return null;
   }
 };
 
@@ -203,6 +217,7 @@ export const createClient = (obs: ObsSocket): ObsClient => {
     onInventoryChanged: (cb) => subscribeSignals(obs, INVENTORY_EVENTS, cb),
     getSceneCollection: () => sceneCollectionName(obs),
     listSceneCollections: () => sceneCollectionNames(obs),
+    listMappingUuids: () => mappingUuids(obs),
     onCollectionChanging: (cb) => subscribeSignals(obs, ['CurrentSceneCollectionChanging'], cb),
     onCollectionChanged: (cb) => subscribeSignals(obs, ['CurrentSceneCollectionChanged'], cb),
     onInputRenamed: (cb) => subscribeRenames(obs, cb),

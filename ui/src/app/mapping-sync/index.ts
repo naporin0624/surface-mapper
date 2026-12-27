@@ -147,6 +147,8 @@ export const createMappingSync = (deps: MappingSyncDeps) => {
     close: live(switcher.close),
     /** Closes every session without sending; true when an unsent edit was thrown away. */
     abandonAll: (): boolean => !disposed && switcher.abandonAll(),
+    /** abandonAll() for the sources of these names only, which other sources have replaced. */
+    abandonReplaced: (sources: readonly string[]): boolean => !disposed && switcher.abandonReplaced(sources),
     dispatch: (action: Action): void => switcher.current()?.dispatch(action),
     /** Marks offline: edits stay pending and nothing is sent until reconnect(). */
     goOffline: live(switcher.goOffline),

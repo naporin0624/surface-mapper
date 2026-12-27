@@ -13,12 +13,18 @@ const reloadCatalog = (session: ObsSession) => (): void => {
 
 /** Unsent edits are resent and the selection loaded only now that the list agrees with the collection. */
 const resume = (session: ObsSession, sync: MappingSync, set: Setter, e: Extract<ObsSessionEvent, { type: 'listSettled' }>): void => {
-  if (session.getState().conn.kind !== 'open' || (sync.getState().online && !e.switched)) return;
-  void sync.reconnect();
+  if (session.getState().conn.kind !== 'open') return;
+  const resuming = !sync.getState().online || e.switched;
+  if (resuming) void sync.reconnect();
+  if (!resuming && !e.recreated) return;
   set(activateUnopenedMappingAtom, e.reselected);
 };
 
 const followConnection = (session: ObsSession, sync: MappingSync, open: boolean): void => (open ? reloadCatalog(session)() : sync.goOffline());
+
+const reportDiscarded = (set: Setter, dropped: boolean): void => {
+  if (dropped) set(reportErrorAtom, EDITS_DISCARDED);
+};
 
 const followSession =
   (session: ObsSession, sync: MappingSync, set: Setter) =>
@@ -27,8 +33,9 @@ const followSession =
       case 'connChanged':
         return followConnection(session, sync, e.conn.kind === 'open');
       case 'collectionSwitched':
-        if (sync.abandonAll()) set(reportErrorAtom, EDITS_DISCARDED);
-        return;
+        return reportDiscarded(set, sync.abandonAll());
+      case 'sourcesRecreated':
+        return reportDiscarded(set, sync.abandonReplaced(e.names));
       case 'selectedSourceChanged':
         if (e.source === null) sync.close();
         return;

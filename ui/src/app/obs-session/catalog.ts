@@ -1,10 +1,11 @@
 import type { MappingSourceInfo, ObsClient, VendorResult } from '../../obs/client';
 import { createListRetry } from './list-retry';
+import type { SourceUuids } from './source-identity';
 
 export type SourcesResult = VendorResult<{ sources: MappingSourceInfo[] }>;
 
-/** One answer from OBS; a null collection could not be named, null collections could not be listed. */
-export type Listing = { collection: string | null; collections: readonly string[] | null; result: SourcesResult };
+/** One answer from OBS; a null collection could not be named, null collections or uuids could not be listed. */
+export type Listing = { collection: string | null; collections: readonly string[] | null; uuids: SourceUuids | null; result: SourcesResult };
 
 export type CatalogDeps = {
   client: () => ObsClient;
@@ -31,7 +32,9 @@ const createSourcesCatalog = (d: CatalogDeps) => {
     const collection = (await client.getSceneCollection()) ?? (await client.getSceneCollection());
     const collections = (await client.listSceneCollections?.()) ?? null;
     const result = await client.listMappingSources();
-    if (mine === latest) settle({ collection, collections, result });
+    // asked last, as close as possible to the writes that rely on it
+    const uuids = (await client.listMappingUuids?.()) ?? null;
+    if (mine === latest) settle({ collection, collections, uuids, result });
   };
 
   const retry = createListRetry({ retry: () => void request(), setTimer: d.setTimer, clearTimer: d.clearTimer });

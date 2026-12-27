@@ -24,7 +24,7 @@ export type ObsSessionState = {
   origin: { url: string; collection: string | null } | null;
   /** From a lost connection or a collection change until a list arrives: loads and writes wait. */
   paused: boolean;
-  /** Bumped whenever a pause ends: loads made before it are stale. */
+  /** Bumped whenever a pause ends or the selected source was recreated: loads made before it are stale. */
   resumes: number;
   /** Bumped on a collection switch: what was built for the earlier collection starts over. */
   generation: number;
@@ -37,9 +37,11 @@ export type ObsSessionEvent =
   | { type: 'selectedSourceChanged'; source: string | null }
   /** Emitted before the state moves to the new collection. */
   | { type: 'collectionSwitched' }
+  /** Emitted before the state moves on: these names now belong to other sources than before. */
+  | { type: 'sourcesRecreated'; names: readonly string[] }
   | { type: 'paused' }
   /** The lists and the selection now agree: loads and held edits may go ahead. */
-  | { type: 'listSettled'; switched: boolean; reselected: boolean };
+  | { type: 'listSettled'; switched: boolean; recreated: boolean; reselected: boolean };
 
 export type ObsSessionDeps = {
   connection: ObsConnection;

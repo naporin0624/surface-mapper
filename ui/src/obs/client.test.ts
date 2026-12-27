@@ -213,6 +213,32 @@ describe('obs client', () => {
     expect(await client.listSceneCollections?.()).toBeNull();
   });
 
+  it('listMappingUuids names the uuid of every Mapping source', async () => {
+    const f = fakeSocket();
+    f.call.mockResolvedValueOnce({
+      inputs: [
+        { inputName: 'Map', inputUuid: 'u1' },
+        { inputName: 'Wall', inputUuid: 'u2' },
+      ],
+    });
+    expect(await createClient(f.socket).listMappingUuids?.()).toEqual(
+      new Map([
+        ['Map', 'u1'],
+        ['Wall', 'u2'],
+      ]),
+    );
+    expect(f.call).toHaveBeenCalledWith('GetInputList', { inputKind: 'surface_mapper_source' });
+  });
+
+  it('listMappingUuids is null when OBS does not tell them or the request fails', async () => {
+    const f = fakeSocket();
+    f.call.mockResolvedValueOnce({ inputs: [{ inputName: 'Map' }] });
+    expect(await createClient(f.socket).listMappingUuids?.()).toBeNull();
+    f.call.mockRejectedValueOnce(new Error('not ready'));
+    vi.spyOn(console, 'warn').mockImplementationOnce(() => undefined);
+    expect(await createClient(f.socket).listMappingUuids?.()).toBeNull();
+  });
+
   it.each([
     ['onCollectionChanging', 'CurrentSceneCollectionChanging'],
     ['onCollectionChanged', 'CurrentSceneCollectionChanged'],

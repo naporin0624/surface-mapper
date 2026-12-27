@@ -175,10 +175,9 @@ describe('Mapping selection across scene collections', () => {
 
   it('continues under the new name when the selected Mapping is renamed', async () => {
     const collections: Record<'A', Record<string, ReturnType<typeof mapping>>> = { A: { Map: mapping(10), Other: mapping(20) } };
-    const { store, obs, storage, toasts } = await start(collections, { 'surface-mapper.source': 'Map' });
+    const { store, world, storage, toasts } = await start(collections, { 'surface-mapper.source': 'Map' });
     await store.set(activateMappingAtom);
-    collections.A = { Wall: mapping(10), Other: mapping(20) };
-    obs.renameInput('Map', 'Wall');
+    world.rename('Map', 'Wall');
     await settle(5000);
     expect(store.get(selectedSourceAtom)).toBe('Wall');
     expect(JSON.parse(storage.data.get('surface-mapper.sources') ?? '{}')).toEqual({ '["ws://127.0.0.1:4455","A"]': 'Wall' });
