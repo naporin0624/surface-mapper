@@ -6,6 +6,7 @@
 #include <util/util.hpp>
 
 #include <QDockWidget>
+#include <QLayout>
 #include <QMainWindow>
 #include <QString>
 #include <QUrl>
@@ -27,6 +28,7 @@ constexpr const char *kDockTitle = "Surface Mapper";
 constexpr const char *kCookieStoragePath = "surface_mapper_dock";
 constexpr const char *kRevealFlagFile = "dock.json";
 constexpr const char *kRevealedKey = "revealed";
+constexpr int kFirstRunDockWidth = 400;
 
 QCef *g_cef = nullptr;
 QWidget *g_container = nullptr;
@@ -123,6 +125,10 @@ void dock_on_right_side(QDockWidget *dock)
 	main_window->addDockWidget(Qt::RightDockWidgetArea, dock);
 	dock->setFloating(false);
 	dock->show();
+	// The width is stale until laid out.
+	main_window->layout()->activate();
+	if (dock->width() < kFirstRunDockWidth)
+		main_window->resizeDocks({dock}, {kFirstRunDockWidth}, Qt::Horizontal);
 }
 
 void reveal_dock_on_first_run()
