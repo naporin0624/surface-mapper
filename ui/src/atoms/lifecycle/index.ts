@@ -14,7 +14,7 @@ import {
 import type { MappingRename } from '../../mapping-key';
 import { instancesAtom } from '../instances';
 import { renameCollapsedAtom } from '../layers';
-import { activateUnopenedMappingAtom } from '../mapping';
+import { activateUnopenedMappingAtom, dropPendingImportAtom } from '../mapping';
 import { reportErrorAtom } from '../toast';
 import { renameUnderlayAtom } from '../underlay';
 
@@ -82,8 +82,10 @@ const followSession =
       case 'sourceRenamed':
         return sync.renameSource(e.from, e.to);
       case 'selectedSourceChanged':
+        set(dropPendingImportAtom);
         return closeUnselected(sync, e.source);
       case 'listSettled':
+        set(dropPendingImportAtom);
         return resume(session, sync, set, e);
       default:
         return;
