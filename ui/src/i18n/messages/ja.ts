@@ -129,6 +129,7 @@ export const ja = {
 
   toastTitle: 'エラー',
   toastClose: '閉じる',
+  underlayNotImage: '画像として読み込めないファイルのため、下地に設定できませんでした。',
   underlayShowFailed: '下地画像を表示できませんでした。',
   underlayLoadFailed: '下地画像を読み込めませんでした。',
   underlaySaveFailed: '下地画像を保存できませんでした。このセッションでは表示されます。',

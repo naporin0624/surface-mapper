@@ -1,25 +1,35 @@
 import { atom, type Getter, type Setter } from 'jotai';
 import { atomWithLazy, selectAtom } from 'jotai/utils';
 import { messagesAtom } from '../../i18n/messages-atom';
+import { canShowImage } from '../../underlay/can-show-image';
 import { createIdbUnderlayStore, type UnderlayKey, type UnderlaySettings, type UnderlayStore } from '../../underlay/store';
 import { originAtom, selectedSourceAtom } from '../session';
 import { reportErrorAtom } from '../toast';
 
 export type UnderlayState = { kind: 'none'; key: UnderlayKey | null } | { kind: 'image'; key: UnderlayKey; blob: Blob; url: string; visible: boolean; opacity: number };
 
-export type UnderlayDeps = { store: UnderlayStore; createUrl: (blob: Blob) => string; revokeUrl: (url: string) => void };
+export type UnderlayDeps = {
+  store: UnderlayStore;
+  canShow: (blob: Blob) => Promise<boolean>;
+  createUrl: (blob: Blob) => string;
+  revokeUrl: (url: string) => void;
+};
 
 const DEFAULT_SETTINGS: UnderlaySettings = { visible: true, opacity: 0.6 };
 
 /** Built on first read so importing does no I/O; tests replace it with store.set(underlayDepsAtom, fakes). */
 export const underlayDepsAtom = atomWithLazy<UnderlayDeps>(() => ({
   store: createIdbUnderlayStore(),
+  canShow: canShowImage,
   createUrl: (blob) => URL.createObjectURL(blob),
   revokeUrl: (url) => URL.revokeObjectURL(url),
 }));
 
 const stateAtom = atom<UnderlayState>({ kind: 'none', key: null });
 const generationAtom = atom(0);
+
+/** The last choose or remove; a file still being checked gives way to a later one for the same key. */
+const latestEditAtom = atom<{ key: UnderlayKey | null }>({ key: null });
 
 export const underlayAtom = atom((get) => get(stateAtom));
 
@@ -85,14 +95,39 @@ export const loadUnderlayAtom = atom(null, async (get, set, key: UnderlayKey | n
   showImage(get, set, key, stored.blob, stored);
 });
 
-export const chooseUnderlayAtom = atom(null, async (get, set, key: UnderlayKey, file: File): Promise<void> => {
+const isShowable = async (get: Getter, file: File): Promise<boolean> => {
+  try {
+    return await get(underlayDepsAtom).canShow(file);
+  } catch {
+    return false;
+  }
+};
+
+const showChosen = (get: Getter, set: Setter, key: UnderlayKey, file: File): boolean => {
   nextGeneration(get, set);
-  if (!showImage(get, set, key, file, DEFAULT_SETTINGS)) return;
+  return showImage(get, set, key, file, DEFAULT_SETTINGS);
+};
+
+/** The checked file replaces the underlay; if the editor moved to another source meanwhile, it is only stored. */
+export const chooseUnderlayAtom = atom(null, async (get, set, key: UnderlayKey, file: File): Promise<void> => {
+  const edit = { key };
+  set(latestEditAtom, edit);
+  const { key: keyBefore } = get(stateAtom);
+  if (!(await isShowable(get, file))) {
+    set(reportErrorAtom, get(messagesAtom).underlayNotImage);
+    return;
+  }
+  const latest = get(latestEditAtom);
+  if (latest !== edit && sameKey(latest.key, key)) return;
+  const { key: keyNow } = get(stateAtom);
+  const switchedAway = !sameKey(keyNow, keyBefore) && !sameKey(keyNow, key);
+  if (!switchedAway && !showChosen(get, set, key, file)) return;
   await attempt(set, get(messagesAtom).underlaySaveFailed, () => get(underlayDepsAtom).store.saveImage(key, { blob: file, ...DEFAULT_SETTINGS }));
 });
 
 export const removeUnderlayAtom = atom(null, async (get, set): Promise<void> => {
   const { key } = get(stateAtom);
+  set(latestEditAtom, { key });
   nextGeneration(get, set);
   replaceState(get, set, { kind: 'none', key });
   if (key === null) return;

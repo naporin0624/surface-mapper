@@ -134,6 +134,7 @@ export const en: Messages = {
 
   toastTitle: 'Error',
   toastClose: 'Close',
+  underlayNotImage: 'Could not use the file as the underlay because it cannot be read as an image.',
   underlayShowFailed: 'Could not display the underlay image.',
   underlayLoadFailed: 'Could not load the underlay image.',
   underlaySaveFailed: 'Could not save the underlay image. It will stay visible for this session.',
