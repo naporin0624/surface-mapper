@@ -155,10 +155,10 @@ const OverlayToggleCases = () => {
 const ConnectCases = () => (
   <>
     <Case title="ConnectPanel / idle">
-      <ConnectPanel initial={{ url: 'ws://127.0.0.1:4455', password: 'secret' }} state={{ kind: 'idle' }} onConnect={noop} onDisconnect={noop} />
+      <ConnectPanel initial={{ url: 'ws://127.0.0.1:4455', password: 'secret' }} state={{ kind: 'idle' }} checking={false} onConnect={noop} onDisconnect={noop} />
     </Case>
     <Case title="ConnectPanel / connected">
-      <ConnectPanel initial={{ url: 'ws://127.0.0.1:4455', password: 'secret' }} state={{ kind: 'open' }} onConnect={noop} onDisconnect={noop} />
+      <ConnectPanel initial={{ url: 'ws://127.0.0.1:4455', password: 'secret' }} state={{ kind: 'open' }} checking={false} onConnect={noop} onDisconnect={noop} />
     </Case>
     <Case title="ConnectPanel / checking the scene collection">
       <ConnectPanel initial={{ url: 'ws://127.0.0.1:4455', password: 'secret' }} state={{ kind: 'open' }} checking onConnect={noop} onDisconnect={noop} />

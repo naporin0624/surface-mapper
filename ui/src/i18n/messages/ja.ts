@@ -15,7 +15,7 @@ export const ja = {
   source: 'ソース',
   sourcePlaceholder: 'ソースを選択',
   sourceReload: '再読み込み',
-  sourceStalled: '確認が終わりません。再読み込みすると編集を再開できます。送信前の変更は破棄される場合があります。',
+  sourceStalled: '確認が終わらないため、変更を送信していません。再読み込みすると送信を再開できます。送信前の変更は破棄される場合があります。',
   sourceEmpty: 'Mapping ソースがありません',
   noInputs: '入力がありません',
   unassigned: '未割当',

@@ -9,13 +9,12 @@ type Props = { stalled: boolean; onReload: () => void; focusFallback: RefObject<
 /** The status region stays mounted and empty, so that the text put into it later is announced. */
 export const StallNotice = ({ stalled, onReload, focusFallback }: Props) => {
   const t = useT();
-  const focusBack = useCallback((): void => focusFallback.current?.querySelector('button')?.focus(), [focusFallback]);
   // the cleanup runs before the button leaves the DOM, while it can still be seen to hold the focus
   const keepFocus = useCallback(
     (node: HTMLSpanElement) => (): void => {
-      if (node.contains(document.activeElement)) focusBack();
+      if (node.contains(document.activeElement)) focusFallback.current?.querySelector('button')?.focus();
     },
-    [focusBack],
+    [focusFallback],
   );
   return (
     <div className={stalled ? `${stallCls} ${barCls}` : undefined}>
@@ -24,14 +23,7 @@ export const StallNotice = ({ stalled, onReload, focusFallback }: Props) => {
       </p>
       {stalled ? (
         <span ref={keepFocus}>
-          <Button
-            variant="secondary"
-            size="sm"
-            onPress={() => {
-              focusBack();
-              onReload();
-            }}
-          >
+          <Button variant="secondary" size="sm" onPress={onReload}>
             {t.sourceReload}
           </Button>
         </span>

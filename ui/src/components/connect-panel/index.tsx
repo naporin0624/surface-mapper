@@ -66,12 +66,12 @@ type Props = {
   initial: ConnSettings;
   state: ConnState;
   /** The scene collection is being checked: edits are not sent yet. */
-  checking?: boolean;
+  checking: boolean;
   onConnect: (s: ConnSettings) => void;
   onDisconnect: () => void;
 };
 
-export const ConnectPanel = ({ initial, state, checking = false, onConnect, onDisconnect }: Props) => {
+export const ConnectPanel = ({ initial, state, checking, onConnect, onDisconnect }: Props) => {
   const t = useT();
   const [url, setUrl] = useState(initial.url);
   const [password, setPassword] = useState(initial.password);

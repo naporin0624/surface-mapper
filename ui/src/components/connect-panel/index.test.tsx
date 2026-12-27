@@ -8,7 +8,7 @@ import { glyph, glyphOf } from '../../test/glyph';
 import { ConnectPanel } from '.';
 
 const noop = (): void => undefined;
-const panel = (url: string, password: string) => <ConnectPanel initial={{ url, password }} state={{ kind: 'idle' }} onConnect={noop} onDisconnect={noop} />;
+const panel = (url: string, password: string) => <ConnectPanel initial={{ url, password }} state={{ kind: 'idle' }} checking={false} onConnect={noop} onDisconnect={noop} />;
 
 describe('ConnectPanel', () => {
   afterEach(cleanup);
@@ -28,7 +28,9 @@ describe('ConnectPanel', () => {
 describe('ConnectPanel password reveal', () => {
   afterEach(cleanup);
 
-  const withState = (state: ConnState, onConnect: () => void = noop) => <ConnectPanel initial={{ url: 'ws://a:4455', password: 'hunter2' }} state={state} onConnect={onConnect} onDisconnect={noop} />;
+  const withState = (state: ConnState, onConnect: () => void = noop) => (
+    <ConnectPanel initial={{ url: 'ws://a:4455', password: 'hunter2' }} state={state} checking={false} onConnect={onConnect} onDisconnect={noop} />
+  );
   const input = () => screen.getByLabelText('パスワード') as HTMLInputElement;
   const toggle = () => screen.getByRole('button', { name: /^(表示|隠す)$/ });
   const showBtn = () => screen.getByRole('button', { name: '表示' });
@@ -71,7 +73,7 @@ describe('ConnectPanel icon controls', () => {
   afterEach(cleanup);
 
   const withState = (state: ConnState, onConnect: () => void = noop, onDisconnect: () => void = noop) => (
-    <ConnectPanel initial={{ url: 'ws://a:4455', password: 'pw' }} state={state} onConnect={onConnect} onDisconnect={onDisconnect} />
+    <ConnectPanel initial={{ url: 'ws://a:4455', password: 'pw' }} state={state} checking={false} onConnect={onConnect} onDisconnect={onDisconnect} />
   );
   const shown = (name: string) => glyphOf(screen.getByRole('button', { name }));
 

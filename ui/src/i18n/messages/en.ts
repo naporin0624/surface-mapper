@@ -17,7 +17,7 @@ export const en: Messages = {
   source: 'Source',
   sourcePlaceholder: 'Select a source',
   sourceReload: 'Reload',
-  sourceStalled: 'The check has not finished. Reload to resume editing. Unsent changes may be discarded.',
+  sourceStalled: 'Changes are not being sent because the check has not finished. Reload to resume sending. Unsent changes may be discarded.',
   sourceEmpty: 'No Mapping sources found',
   noInputs: 'No inputs',
   unassigned: 'Unassigned',
