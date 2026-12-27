@@ -1,19 +1,22 @@
 import type { Dispatch } from 'react';
+import { ButtonGroup, type ButtonGroupOption } from '@naporin0624/ui/button-group';
+import { FieldRow } from '@naporin0624/ui/field-row';
+import { NumberField } from '@naporin0624/ui/number-field';
+import { TextField } from '@naporin0624/ui/text-field';
 import type { UiAction } from '../../editor/reducer';
 import type { Direction, Group, GroupLayout, LayoutAlign } from '../../model/mapping';
 import type { Messages } from '../../i18n/messages';
 import { useT } from '../../i18n/use-t';
-import { NumField, TextField } from '../field';
 import { headingCls } from '../inspector/styles.css';
-import { Segmented, type Option } from '../segmented';
+import { fitCls } from '../styles.css';
 import { groupCls, rowCls } from './styles.css';
 
-const directionsOf = (t: Messages): readonly Option<Direction>[] => [
+const directionsOf = (t: Messages): readonly ButtonGroupOption<Direction>[] => [
   { value: 'row', label: t.directionRow },
   { value: 'column', label: t.directionColumn },
 ];
 
-const alignsOf = (t: Messages): readonly Option<LayoutAlign>[] => [
+const alignsOf = (t: Messages): readonly ButtonGroupOption<LayoutAlign>[] => [
   { value: 'start', label: t.alignStart },
   { value: 'center', label: t.alignCenter },
   { value: 'end', label: t.alignEnd },
@@ -31,12 +34,36 @@ export const GroupInspector = ({ group, dispatch }: Props) => {
   return (
     <div className={groupCls}>
       <div className={headingCls}>{t.groupHeading}</div>
-      <TextField label={t.name} value={group.name} onCommit={(name) => patch({ name })} />
-      <Segmented legend={t.groupDirection} options={directionsOf(t)} value={group.layout.direction} onChange={(direction) => layout({ direction })} />
-      <Segmented legend={t.groupAlign} options={alignsOf(t)} value={group.layout.align} onChange={(align) => layout({ align })} />
+      <TextField labelPlacement="side" label={t.name} value={group.name} onCommit={(name) => patch({ name })} />
+      <FieldRow label={t.groupDirection} labelPlacement="side" labelElement="span">
+        <div className={fitCls}>
+          <ButtonGroup
+            aria-label={t.groupDirection}
+            selectOnFocusMove
+            options={directionsOf(t)}
+            value={group.layout.direction}
+            onChange={(direction) => {
+              if (direction !== group.layout.direction) layout({ direction });
+            }}
+          />
+        </div>
+      </FieldRow>
+      <FieldRow label={t.groupAlign} labelPlacement="side" labelElement="span">
+        <div className={fitCls}>
+          <ButtonGroup
+            aria-label={t.groupAlign}
+            selectOnFocusMove
+            options={alignsOf(t)}
+            value={group.layout.align}
+            onChange={(align) => {
+              if (align !== group.layout.align) layout({ align });
+            }}
+          />
+        </div>
+      </FieldRow>
       <div className={rowCls}>
-        <NumField label={t.groupGap} value={group.layout.gap} onCommit={(gap) => layout({ gap })} />
-        <NumField label={t.groupPadding} value={group.layout.padding} onCommit={(padding) => layout({ padding })} />
+        <NumberField labelPlacement="side" label={t.groupGap} value={group.layout.gap} onCommit={(gap) => layout({ gap })} />
+        <NumberField labelPlacement="side" label={t.groupPadding} value={group.layout.padding} onCommit={(padding) => layout({ padding })} />
       </div>
     </div>
   );

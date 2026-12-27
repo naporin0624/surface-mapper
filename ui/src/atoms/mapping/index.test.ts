@@ -7,7 +7,7 @@ import { collapsedGroupsAtom, toggleCollapsedAtom } from '../layers';
 import { lifecycleAtom } from '../lifecycle';
 import { selectedSourceAtom, selectSourceAtom } from '../session';
 import { localeAtom } from '../../i18n/locale';
-import { toastAtom } from '../toast';
+import { recordNotices, shownNotices } from '../../test/notices';
 import { buildStore, settle } from '../../test/store-harness';
 import { activateMappingAtom, dispatchAtom, groupSelectionAtom, hasLiveEditorAtom, importAtom, mappingViewAtom, overlayEnabledAtom, retryLoadAtom } from '.';
 
@@ -101,7 +101,7 @@ describe('mapping hybrid atoms', () => {
     obs.setMapping.mockResolvedValueOnce({ ok: false, error: 'boom' });
     store.set(dispatchAtom, { type: 'setGrid', size: 20 });
     await settle(100);
-    expect(store.get(toastAtom)?.text).toBe('boom');
+    expect(shownNotices(store)).toEqual(['boom']);
   });
 });
 
@@ -245,7 +245,7 @@ describe('groupSelectionAtom', () => {
     store.set(localeAtom, 'en');
     store.set(dispatchAtom, pick(['a', 'b']));
     store.set(groupSelectionAtom);
-    expect(store.get(toastAtom)?.text).toBe('Select items from the same level');
+    expect(shownNotices(store)).toEqual(['Select items from the same level']);
   });
 
   it('names new items in the locale of the store', async () => {
@@ -259,16 +259,16 @@ describe('groupSelectionAtom', () => {
     const { store, json } = await opened();
     store.set(dispatchAtom, pick(['a', 'b']));
     const before = json();
+    const raised = recordNotices(store);
     store.set(groupSelectionAtom);
-    expect(store.get(toastAtom)?.text).toBe('同じ階層のものを選んでください');
-    expect(store.get(toastAtom)?.id).toBe(1);
+    expect(raised()).toEqual(['同じ階層のものを選んでください']);
     expect(json()).toBe(before);
   });
   it('does nothing, silently, with an empty selection', async () => {
     const { store, json } = await opened();
     const before = json();
     store.set(groupSelectionAtom);
-    expect(store.get(toastAtom)).toBeNull();
+    expect(shownNotices(store)).toEqual([]);
     expect(json()).toBe(before);
   });
   it('groups a valid selection', async () => {
@@ -285,7 +285,7 @@ describe('groupSelectionAtom', () => {
     store.set(dispatchAtom, { type: 'dragStart' });
     const before = json();
     store.set(groupSelectionAtom);
-    expect(store.get(toastAtom)).toBeNull();
+    expect(shownNotices(store)).toEqual([]);
     expect(json()).toBe(before);
   });
   it('does not group past the depth limit and leaves the mapping alone', async () => {
@@ -302,7 +302,7 @@ describe('groupSelectionAtom', () => {
     store.set(dispatchAtom, pick(['a']));
     const before = JSON.stringify(instances.sync.getState().editor?.mapping);
     store.set(groupSelectionAtom);
-    expect(store.get(toastAtom)?.text).toBe('これ以上深い階層にはできません（16 階層まで）');
+    expect(shownNotices(store)).toEqual(['これ以上深い階層にはできません（16 階層まで）']);
     expect(JSON.stringify(instances.sync.getState().editor?.mapping)).toBe(before);
   });
 });

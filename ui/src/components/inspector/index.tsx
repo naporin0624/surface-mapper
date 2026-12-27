@@ -1,4 +1,7 @@
 import { useId, type Dispatch } from 'react';
+import { NumberField } from '@naporin0624/ui/number-field';
+import { SelectField } from '@naporin0624/ui/select-field';
+import { TextField } from '@naporin0624/ui/text-field';
 import { withCrop, type CropKey } from '../../editor/crop';
 import type { UiAction } from '../../editor/reducer';
 import type { CornerIndex, Selection, ShapeEdit } from '../../editor/state';
@@ -9,10 +12,8 @@ import { countSurfacesBySource } from '../../model/source-usage';
 import { isLaidOut } from '../../editor/items';
 import { bulkTargets, isBulkSelection } from '../../editor/bulk-source';
 import { BulkSourceFields } from '../bulk-source-fields';
-import { NumField, TextField } from '../field';
 import { GroupInspector } from '../group-inspector';
 import { MaskFields } from '../mask-fields';
-import { SourceSelect } from '../source-select';
 import { sectionCls, headingCls, gridCls, hintCls } from './styles.css';
 
 const CROP_FIELDS: readonly { key: CropKey; label: string }[] = [
@@ -47,8 +48,8 @@ const CornerFields = ({ surface, index, dispatch }: FieldProps & { index: Corner
         {t.cornerHeading(index + 1)}
       </div>
       <div role="group" aria-labelledby={headingId} className={gridCls}>
-        <NumField label="X" value={cx} onCommit={(x) => set([x, cy])} />
-        <NumField label="Y" value={cy} onCommit={(y) => set([cx, y])} />
+        <NumberField labelPlacement="side" label="X" value={cx} onCommit={(x) => set([x, cy])} />
+        <NumberField labelPlacement="side" label="Y" value={cy} onCommit={(y) => set([cx, y])} />
       </div>
     </>
   );
@@ -65,10 +66,10 @@ const BoundsFields = ({ surface, laidOut, hintId, dispatch }: FieldProps & { lai
         {t.boundsHeading}
       </div>
       <div role="group" aria-labelledby={headingId} className={gridCls}>
-        <NumField label="X" value={bounds.x} onCommit={(x) => set({ x })} disabled={laidOut} describedBy={laidOut ? hintId : undefined} />
-        <NumField label="Y" value={bounds.y} onCommit={(y) => set({ y })} disabled={laidOut} describedBy={laidOut ? hintId : undefined} />
-        <NumField label="W" value={bounds.width} onCommit={(width) => set({ width })} />
-        <NumField label="H" value={bounds.height} onCommit={(height) => set({ height })} />
+        <NumberField labelPlacement="side" label="X" value={bounds.x} onCommit={(x) => set({ x })} isDisabled={laidOut} aria-describedby={laidOut ? hintId : undefined} />
+        <NumberField labelPlacement="side" label="Y" value={bounds.y} onCommit={(y) => set({ y })} isDisabled={laidOut} aria-describedby={laidOut ? hintId : undefined} />
+        <NumberField labelPlacement="side" label="W" value={bounds.width} onCommit={(width) => set({ width })} />
+        <NumberField labelPlacement="side" label="H" value={bounds.height} onCommit={(height) => set({ height })} />
       </div>
     </>
   );
@@ -84,7 +85,8 @@ const CropFields = ({ surface, dispatch }: FieldProps) => {
       </div>
       <div role="group" aria-labelledby={headingId} className={gridCls}>
         {CROP_FIELDS.map((f) => (
-          <NumField
+          <NumberField
+            labelPlacement="side"
             key={f.key}
             label={f.label}
             step={0.01}
@@ -105,15 +107,18 @@ const SurfaceFields = ({ surface, laidOut, selection, shapeEdit, inputs, counts,
   const options = inputs.includes(surface.source) || surface.source === '' ? inputs : [surface.source, ...inputs];
   return (
     <>
-      <TextField label={t.name} value={surface.name} onCommit={(name) => dispatch({ type: 'patchSurface', surfaceId: id, patch: { name } })} />
-      <SourceSelect
+      <TextField label={t.name} labelPlacement="side" value={surface.name} onCommit={(name) => dispatch({ type: 'patchSurface', surfaceId: id, patch: { name } })} />
+      <SelectField
         label={t.source}
+        labelPlacement="side"
         placeholder={t.unassigned}
-        items={options.map((name) => ({ id: name, label: name, detail: t.surfaceCount(counts.get(name) ?? 0) }))}
-        value={surface.source === '' ? null : surface.source}
-        onChange={(source) => dispatch({ type: 'patchSurface', surfaceId: id, patch: { source } })}
+        options={options.map((name) => ({ id: name, label: name, detail: t.surfaceCount(counts.get(name) ?? 0) }))}
+        selectedKey={surface.source === '' ? null : surface.source}
+        onChange={(source) => {
+          if (source !== surface.source) dispatch({ type: 'patchSurface', surfaceId: id, patch: { source } });
+        }}
       />
-      {corner === null ? null : <CornerFields surface={surface} index={corner.index} dispatch={dispatch} />}
+      {corner === null ? null : <CornerFields key={corner.index} surface={surface} index={corner.index} dispatch={dispatch} />}
       {laidOut ? (
         <div id={hintId} className={hintCls}>
           {t.laidOutHint}

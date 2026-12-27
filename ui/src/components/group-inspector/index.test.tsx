@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { groupOf } from '../../geometry/fixtures';
 import { GroupInspector } from '.';
@@ -21,13 +22,13 @@ describe('GroupInspector', () => {
   });
   it('reflects the current direction and align in the radios', () => {
     setup();
-    expect((screen.getByRole('radio', { name: '横に並べる' }) as HTMLInputElement).checked).toBe(true);
-    expect((screen.getByRole('radio', { name: '先頭' }) as HTMLInputElement).checked).toBe(true);
+    expect(screen.getByRole('radio', { name: '横に並べる' }).getAttribute('aria-checked')).toBe('true');
+    expect(screen.getByRole('radio', { name: '先頭' }).getAttribute('aria-checked')).toBe('true');
   });
   it('groups the radios under their legends', () => {
     setup();
-    expect(screen.getByRole('group', { name: '方向' })).toBeTruthy();
-    expect(screen.getByRole('group', { name: '揃え' })).toBeTruthy();
+    expect(screen.getByRole('radiogroup', { name: '方向' })).toBeTruthy();
+    expect(screen.getByRole('radiogroup', { name: '揃え' })).toBeTruthy();
   });
   it('patches direction to column', () => {
     const dispatch = setup();
@@ -38,6 +39,21 @@ describe('GroupInspector', () => {
     const dispatch = setup();
     fireEvent.click(screen.getByRole('radio', { name: '中央' }));
     expect(dispatch).toHaveBeenCalledWith({ type: 'patchGroup', groupId: 'g-1', patch: { layout: { ...group.layout, align: 'center' } } });
+  });
+});
+
+describe('GroupInspector choices', () => {
+  it('sends nothing when the current direction or align is clicked again', () => {
+    const dispatch = setup();
+    fireEvent.click(screen.getByRole('radio', { name: '横に並べる' }));
+    fireEvent.click(screen.getByRole('radio', { name: '先頭' }));
+    expect(dispatch).not.toHaveBeenCalled();
+  });
+  it('selects with the arrow keys', async () => {
+    const dispatch = setup();
+    screen.getByRole('radio', { name: '横に並べる' }).focus();
+    await userEvent.keyboard('{ArrowRight}');
+    expect(dispatch).toHaveBeenCalledExactlyOnceWith({ type: 'patchGroup', groupId: 'g-1', patch: { layout: { ...group.layout, direction: 'column' } } });
   });
   it('sends gap on commit', () => {
     const dispatch = setup();

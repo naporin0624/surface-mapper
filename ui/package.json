@@ -16,6 +16,7 @@
     "format": "oxfmt --write ."
   },
   "dependencies": {
+    "@naporin0624/ui": "^0.3.0",
     "jotai": "^3.0.1",
     "obs-websocket-js": "^5.0.8",
     "react": "^19.3.1",
@@ -24,8 +25,6 @@
   },
   "devDependencies": {
     "@pandacss/dev": "^2.5.0",
-    "@pandacss/preset-base": "^2.5.0",
-    "@pandacss/preset-panda": "^2.5.0",
     "@testing-library/dom": "^10.4.2",
     "@testing-library/react": "^16.3.3",
     "@testing-library/user-event": "^14.6.8",

@@ -1,8 +1,10 @@
 // @vitest-environment jsdom
 import { cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { EyeIcon, EyeOffIcon, PlugIcon, UnplugIcon } from '@naporin0624/ui/icons';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ConnState } from '../../obs/connection';
+import { glyph, glyphOf } from '../../test/glyph';
 import { ConnectPanel } from '.';
 
 const noop = (): void => undefined;
@@ -71,14 +73,14 @@ describe('ConnectPanel icon controls', () => {
   const withState = (state: ConnState, onConnect: () => void = noop, onDisconnect: () => void = noop) => (
     <ConnectPanel initial={{ url: 'ws://a:4455', password: 'pw' }} state={state} onConnect={onConnect} onDisconnect={onDisconnect} />
   );
-  const glyph = (name: string) => screen.getByRole('button', { name }).querySelector('svg')?.getAttribute('data-icon');
+  const shown = (name: string) => glyphOf(screen.getByRole('button', { name }));
 
   it('shows an eye while hidden and a crossed eye while revealed, with no visible text', async () => {
     render(withState({ kind: 'idle' }));
     expect(screen.getByRole('button', { name: '表示' }).textContent).toBe('');
-    expect(glyph('表示')).toBe('eye');
+    expect(shown('表示')).toBe(glyph(EyeIcon));
     await userEvent.click(screen.getByRole('button', { name: '表示' }));
-    expect(glyph('隠す')).toBe('eye-off');
+    expect(shown('隠す')).toBe(glyph(EyeOffIcon));
   });
 
   it('connects from an icon-only submit button showing a plug', async () => {
@@ -87,7 +89,7 @@ describe('ConnectPanel icon controls', () => {
     const button = screen.getByRole('button', { name: '接続' });
     expect(button.getAttribute('type')).toBe('submit');
     expect(button.textContent).toBe('');
-    expect(glyph('接続')).toBe('plug');
+    expect(shown('接続')).toBe(glyph(PlugIcon));
     await userEvent.click(button);
     expect(onConnect).toHaveBeenCalledWith({ url: 'ws://a:4455', password: 'pw' });
   });
@@ -97,7 +99,7 @@ describe('ConnectPanel icon controls', () => {
     render(withState({ kind: 'open' }, noop, onDisconnect));
     const button = screen.getByRole('button', { name: '切断' });
     expect(button.getAttribute('type')).toBe('submit');
-    expect(glyph('切断')).toBe('unplug');
+    expect(shown('切断')).toBe(glyph(UnplugIcon));
     await userEvent.click(button);
     expect(onDisconnect).toHaveBeenCalledTimes(1);
   });

@@ -1,11 +1,11 @@
 import { Component, Suspense, type ReactNode } from 'react';
 import { useAtomValue, useSetAtom } from 'jotai';
+import { Button } from '@naporin0624/ui/button';
 import { localizeError } from '../../i18n/localize-error';
 import { useT } from '../../i18n/use-t';
 import { hasLiveEditorAtom, retryLoadAtom } from '../../atoms/mapping';
 import { loadGenerationAtom, selectedSourceAtom } from '../../atoms/session';
 import { reportErrorAtom } from '../../atoms/toast';
-import { buttonCls } from '../styles.css';
 import { noteCls } from './styles.css';
 
 type BoundaryProps = { children: ReactNode; recovered: boolean; onError: (error: Error) => void; fallback: (error: Error, reset: () => void) => ReactNode };
@@ -46,16 +46,14 @@ export const LoadBoundary = ({ children }: { children: ReactNode }) => {
   const failed = (error: Error, reset: () => void): ReactNode => (
     <div className={noteCls}>
       {t.editorLoadFailed(localizeError(t, error.message))}
-      <button
-        type="button"
-        className={buttonCls}
-        onClick={() => {
+      <Button
+        onPress={() => {
           retry();
           reset();
         }}
       >
         {t.editorRetry}
-      </button>
+      </Button>
     </div>
   );
   return (

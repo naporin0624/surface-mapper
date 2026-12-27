@@ -12,9 +12,8 @@ export const isTextEntry = (target: EventTarget | null): boolean => {
   return target.isContentEditable || target.closest('[contenteditable]:not([contenteditable="false"])') !== null;
 };
 
-/** True while a modal blocks the mapping: an open native dialog makes the whole page inert, so focus may sit on body. */
-export const isInModal = (target: EventTarget | null): boolean =>
-  target instanceof Element && (target.ownerDocument.querySelector('dialog[open]') !== null || target.closest('[role="dialog"][aria-modal="true"]') !== null);
+/** True while a modal blocks the mapping, wherever the focus is. The library's Dialog marks nothing, so a modal's body carries `data-modal`. */
+export const isInModal = (target: EventTarget | null): boolean => target instanceof Element && target.ownerDocument.querySelector('[data-modal]') !== null;
 
 /** Maps Cmd/Ctrl+Z and Cmd/Ctrl+Shift+Z to undo / redo; null outside those keys, inside text entry or inside a modal. */
 export const historyAction = (e: HistoryKeyInput): UiAction | null => {

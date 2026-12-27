@@ -4,7 +4,7 @@ import { buildStore, memoryStorage, settle } from '../../test/store-harness';
 import { messagesAtom } from '../../i18n/messages-atom';
 import { activateMappingAtom, dispatchAtom, mappingViewAtom, retryLoadAtom } from '../mapping';
 import { selectedSourceAtom } from '../session';
-import { toastAtom } from '../toast';
+import { recordNotices } from '../../test/notices';
 import { lifecycleAtom } from '.';
 
 const noop = (): void => undefined;
@@ -15,11 +15,7 @@ const start = async (collections: Collections, stored: Record<string, string> = 
   const world = withCollections(obs, collections, 'A');
   const storage = memoryStorage(stored);
   const built = buildStore(obs, storage);
-  const toasts: string[] = [];
-  built.store.sub(toastAtom, () => {
-    const toast = built.store.get(toastAtom);
-    if (toast !== null) toasts.push(toast.text);
-  });
+  const toasts = recordNotices(built.store);
   built.store.sub(selectedSourceAtom, noop);
   built.store.sub(mappingViewAtom, noop);
   built.store.sub(lifecycleAtom, noop);
@@ -40,7 +36,7 @@ describe('Mapping selection across scene collections', () => {
   it('asks for nothing when the restored name is not in this collection', async () => {
     const { store, obs, toasts } = await start({ A: { Map: mapping(10), Other: mapping(20) } }, { 'surface-mapper.source': 'Gone' });
     expect(obs.getMapping).not.toHaveBeenCalled();
-    expect(toasts).toEqual([]);
+    expect(toasts()).toEqual([]);
     expect(store.get(selectedSourceAtom)).toBeNull();
   });
 
@@ -63,7 +59,7 @@ describe('Mapping selection across scene collections', () => {
     await settle(500);
     expect(obs.setMapping).not.toHaveBeenCalled();
     expect(instances.sync.getState().editor?.mapping.grid.size).toBe(40);
-    expect(toasts).toEqual([store.get(messagesAtom).errorEditsDiscarded]);
+    expect(toasts()).toEqual([store.get(messagesAtom).errorEditsDiscarded]);
   });
 
   /** `Map` open in collection A, which B also has with other content. */
@@ -80,7 +76,7 @@ describe('Mapping selection across scene collections', () => {
     made.world.switchTo('B');
     await settle(5000);
     expect(gridOf(made)).toBe(40);
-    expect(made.toasts).toEqual([]);
+    expect(made.toasts()).toEqual([]);
     made.store.set(dispatchAtom, { type: 'setGrid', size: 50 });
     await settle();
     expect(made.obs.setMapping.mock.calls.map(([, m]) => m.grid.size)).toEqual([50]);
@@ -116,7 +112,7 @@ describe('Mapping selection across scene collections', () => {
     made.store.set(dispatchAtom, { type: 'setGrid', size: 20 });
     await settle(500);
     expect(made.obs.setMapping.mock.calls.map(([, m]) => m.grid.size)).toEqual([20]);
-    expect(made.toasts).toEqual([]);
+    expect(made.toasts()).toEqual([]);
   });
 
   it('neither reads nor writes after a reconnect until the list has arrived', async () => {
@@ -150,7 +146,7 @@ describe('Mapping selection across scene collections', () => {
     await settle(5000);
     expect(made.obs.setMapping).not.toHaveBeenCalled();
     expect(gridOf(made)).toBe(40);
-    expect(made.toasts).toEqual([made.store.get(messagesAtom).errorEditsDiscarded]);
+    expect(made.toasts()).toEqual([made.store.get(messagesAtom).errorEditsDiscarded]);
   });
 
   it('closes the session when the selected Mapping is deleted', async () => {
@@ -186,6 +182,6 @@ describe('Mapping selection across scene collections', () => {
     await settle(5000);
     expect(store.get(selectedSourceAtom)).toBe('Wall');
     expect(storage.data.get('surface-mapper.sources')).toBe('{"A":"Wall"}');
-    expect(toasts).toEqual([]);
+    expect(toasts()).toEqual([]);
   });
 });

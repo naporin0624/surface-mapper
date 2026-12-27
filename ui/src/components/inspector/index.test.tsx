@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Selection } from '../../editor/state';
 import { gn, groupOf, mapOf, sn, surf } from '../../geometry/fixtures';
@@ -71,5 +72,39 @@ describe('Inspector', () => {
     mount({ surfaceIds: ['b'] });
     expect(screen.queryByText('グループが位置を決めています')).toBeNull();
     expect(boundsField('X').disabled).toBe(false);
+  });
+});
+
+describe('Inspector source', () => {
+  const pick = async (name: RegExp) => {
+    const dispatch = vi.fn();
+    const user = userEvent.setup();
+    const surface = { ...surf('a', 0, 0), source: 'src' };
+    render(<Inspector mapping={mapOf(surface)} selection={{ surfaceIds: ['a'], groupIds: [], corner: null }} shapeEdit={null} inputs={['src', 'cam']} dispatch={dispatch} />);
+    await user.click(screen.getByRole('button', { name: /ソース/ }));
+    await user.click(await screen.findByRole('option', { name }));
+    return dispatch;
+  };
+
+  it('patches the picked source', async () => {
+    expect(await pick(/cam/)).toHaveBeenCalledExactlyOnceWith({ type: 'patchSurface', surfaceId: 'a', patch: { source: 'cam' } });
+  });
+
+  it('sends nothing when the current source is picked again', async () => {
+    expect(await pick(/src/)).not.toHaveBeenCalled();
+  });
+});
+
+describe('Inspector corner picked while typing', () => {
+  it('drops the draft instead of sending it to the other corner', () => {
+    const dispatch = vi.fn();
+    const at = (index: 0 | 1) => <Inspector mapping={mapping} selection={{ surfaceIds: ['b'], groupIds: [], corner: { surfaceId: 'b', index } }} shapeEdit={null} inputs={[]} dispatch={dispatch} />;
+    const x = (heading: string) => within(screen.getByText(heading).nextElementSibling as HTMLElement).getByLabelText<HTMLInputElement>('X');
+    const { rerender } = render(at(0));
+    fireEvent.change(x('角 1'), { target: { value: '777' } });
+    rerender(at(1));
+    fireEvent.blur(x('角 2'));
+    expect(dispatch).not.toHaveBeenCalled();
+    expect(x('角 2').value).not.toBe('777');
   });
 });

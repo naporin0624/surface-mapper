@@ -61,30 +61,24 @@ const inside = <T extends HTMLElement>(container: HTMLElement, el: T): T => {
   return el;
 };
 
+const modal = (): HTMLElement => {
+  const el = document.createElement('div');
+  el.setAttribute('data-modal', '');
+  return el;
+};
+
 describe('isInModal', () => {
-  it('is true inside an open native dialog', () => {
-    const dialog = document.createElement('dialog');
-    dialog.setAttribute('open', '');
-    expect(isInModal(inside(dialog, document.createElement('button')))).toBe(true);
+  it('is true inside a marked modal', () => {
+    expect(isInModal(inside(modal(), document.createElement('button')))).toBe(true);
   });
 
-  it('is true anywhere while a native dialog is open, since the rest of the page is inert', () => {
-    const dialog = document.createElement('dialog');
-    dialog.setAttribute('open', '');
-    mount(dialog);
+  it('is true anywhere while a marked modal is on the page, since it blocks the mapping', () => {
+    mount(modal());
     expect(isInModal(document.body)).toBe(true);
     expect(isInModal(mount(document.createElement('button')))).toBe(true);
   });
 
-  it('is true inside an aria-modal dialog', () => {
-    const modal = document.createElement('div');
-    modal.setAttribute('role', 'dialog');
-    modal.setAttribute('aria-modal', 'true');
-    expect(isInModal(inside(modal, document.createElement('button')))).toBe(true);
-  });
-
-  it('is false inside a closed dialog or a non-modal role="dialog" popover', () => {
-    expect(isInModal(inside(document.createElement('dialog'), document.createElement('button')))).toBe(false);
+  it('is false with a non-modal role="dialog" popover or without a target element', () => {
     const popover = document.createElement('section');
     popover.setAttribute('role', 'dialog');
     expect(isInModal(inside(popover, document.createElement('button')))).toBe(false);
@@ -95,10 +89,8 @@ describe('isInModal', () => {
 });
 
 describe('historyAction', () => {
-  it('ignores Cmd+Z and Cmd+Shift+Z inside an open modal dialog', () => {
-    const dialog = document.createElement('dialog');
-    dialog.setAttribute('open', '');
-    const button = inside(dialog, document.createElement('button'));
+  it('ignores Cmd+Z and Cmd+Shift+Z inside a modal', () => {
+    const button = inside(modal(), document.createElement('button'));
     expect(historyAction(press('z', button, { metaKey: true }))).toBeNull();
     expect(historyAction(press('z', button, { metaKey: true, shiftKey: true }))).toBeNull();
   });

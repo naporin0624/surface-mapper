@@ -6,8 +6,10 @@ import { App } from '../App';
 import { createInstances, instancesAtom } from '../atoms/instances';
 import { underlayDepsAtom } from '../atoms/underlay';
 import { applyLocale } from '../i18n/apply-locale';
+import { trackInputModality } from '../input-modality';
 import { createMemoryUnderlayStore } from '../underlay/memory-store';
-import { buttonCls, rowCls } from '../components/styles.css';
+import { Button } from '@naporin0624/ui/button';
+import { rowCls } from '../components/styles.css';
 import { debugCls, debugTitleCls, logCls, logPanelCls } from './styles.css';
 import { createFakeConnection, createMockLog } from './fake-connection';
 
@@ -29,6 +31,7 @@ store.set(
 
 store.set(underlayDepsAtom, { store: createMemoryUnderlayStore(), createUrl: (blob) => URL.createObjectURL(blob), revokeUrl: (url) => URL.revokeObjectURL(url) });
 
+trackInputModality(document);
 document.documentElement.lang = applyLocale(store, navigator);
 
 const Debug = () => {
@@ -37,15 +40,9 @@ const Debug = () => {
     <section aria-label="Mock debug" className={debugCls}>
       <h2 className={debugTitleCls}>Mock debug</h2>
       <div className={rowCls}>
-        <button type="button" className={buttonCls} onClick={log.armGet}>
-          Fail next GetMapping
-        </button>
-        <button type="button" className={buttonCls} onClick={log.drop}>
-          Drop connection
-        </button>
-        <button type="button" className={buttonCls} onClick={log.armSet}>
-          Refuse next SetMapping
-        </button>
+        <Button onPress={log.armGet}>Fail next GetMapping</Button>
+        <Button onPress={log.drop}>Drop connection</Button>
+        <Button onPress={log.armSet}>Refuse next SetMapping</Button>
       </div>
       <section aria-labelledby="mock-log-title" className={logPanelCls}>
         <h3 id="mock-log-title" className={debugTitleCls}>

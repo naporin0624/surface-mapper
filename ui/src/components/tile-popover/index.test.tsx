@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Direction } from '../../model/mapping';
@@ -28,7 +28,7 @@ describe('TilePopover form', () => {
   it('is a disabled toolbar button with its reason when nothing can be tiled', () => {
     render(<TilePopover subject={{ kind: 'surfaces', count: 0, onApply: vi.fn() }} canvas={canvas} unavailable={{ reason: '面を選択' }} />);
     const trigger = screen.getByRole('button', { name: '敷き詰め', description: '面を選択' });
-    expect(trigger.hasAttribute('disabled')).toBe(true);
+    expect(trigger.getAttribute('aria-disabled')).toBe('true');
   });
   it('opens with one column per selected surface in a single row and no gap', async () => {
     const { dialog } = await open(3);
@@ -97,7 +97,7 @@ const cellBoxes = (dialog: HTMLElement): { width: string; height: string }[] =>
 describe('TilePopover for a group', () => {
   it('offers one row or one column instead of columns and rows', async () => {
     const { dialog } = await openGroup(2, 'row');
-    expect(within(dialog).getByRole('group', { name: '向き' })).toBeTruthy();
+    expect(within(dialog).getByRole('radiogroup', { name: '向き' })).toBeTruthy();
     expect(within(dialog).getByRole('radio', { name: '横一列' })).toBeTruthy();
     expect(within(dialog).getByRole('radio', { name: '縦一列' })).toBeTruthy();
     expect(within(dialog).queryByLabelText('列')).toBeNull();
@@ -106,7 +106,7 @@ describe('TilePopover for a group', () => {
   });
   it('starts from the direction the group already flows in', async () => {
     const { dialog } = await openGroup(3, 'column');
-    expect(within(dialog).getByRole<HTMLInputElement>('radio', { name: '縦一列' }).checked).toBe(true);
+    expect(within(dialog).getByRole('radio', { name: '縦一列' }).getAttribute('aria-checked')).toBe('true');
     expect(within(dialog).getByRole('img', { name: '1 列 × 3 行の配置' })).toBeTruthy();
   });
   it('previews one numbered cell per child in layer order', async () => {
@@ -135,5 +135,35 @@ describe('TilePopover for a group', () => {
     await retype(user, '間隔(px)', '2000');
     expect(screen.getByText('間隔が大きすぎてマスが作れません')).toBeTruthy();
     expect(screen.getByRole('button', { name: '適用' }).hasAttribute('disabled')).toBe(true);
+  });
+});
+
+describe('TilePopover Escape while typing', () => {
+  it('drops the typing first and closes on the next Escape', async () => {
+    const { user, dialog } = await openGroup(2, 'row');
+    const gap = within(dialog).getByLabelText<HTMLInputElement>('間隔(px)');
+    await user.clear(gap);
+    await user.type(gap, '12');
+    await user.keyboard('{Escape}');
+    expect(gap.value).toBe('0');
+    expect(screen.queryByRole('dialog')).not.toBeNull();
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+});
+
+describe('TilePopover focus', () => {
+  const trigger = () => screen.getByRole('button', { name: '敷き詰め' });
+
+  it('returns to the trigger after apply', async () => {
+    const { user } = await open(3);
+    await user.click(screen.getByRole('button', { name: '適用' }));
+    await waitFor(() => expect(document.activeElement).toBe(trigger()));
+  });
+
+  it('returns to the trigger after Escape', async () => {
+    const { user } = await open(3);
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(document.activeElement).toBe(trigger()));
   });
 });

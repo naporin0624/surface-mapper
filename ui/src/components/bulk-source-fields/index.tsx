@@ -1,11 +1,11 @@
 import { useId, type Dispatch } from 'react';
+import { SelectField } from '@naporin0624/ui/select-field';
 import { bulkSourceOptions, summarizeSources, type SourceSummary } from '../../editor/bulk-source';
 import type { UiAction } from '../../editor/reducer';
 import type { Messages } from '../../i18n/messages';
 import { useT } from '../../i18n/use-t';
 import type { Surface } from '../../model/mapping';
 import { headingCls, hintCls } from '../inspector/styles.css';
-import { SourceSelect } from '../source-select';
 import { itemCls, listCls, nameCls, panelCls, sourceCls } from './styles.css';
 
 type Props = { targets: readonly Surface[]; inputs: readonly string[]; counts: ReadonlyMap<string, number>; dispatch: Dispatch<UiAction> };
@@ -18,11 +18,12 @@ const SourceField = ({ targets, inputs, counts, dispatch }: Props) => {
   const t = useT();
   const summary = summarizeSources(targets);
   return (
-    <SourceSelect
+    <SelectField
       label={t.source}
+      labelPlacement="side"
       placeholder={placeholderOf(t, summary)}
-      items={bulkSourceOptions(inputs, targets).map((name) => ({ id: name, label: name, detail: t.surfaceCount(counts.get(name) ?? 0) }))}
-      value={valueOf(summary)}
+      options={bulkSourceOptions(inputs, targets).map((name) => ({ id: name, label: name, detail: t.surfaceCount(counts.get(name) ?? 0) }))}
+      selectedKey={valueOf(summary)}
       onChange={(source) => dispatch({ type: 'setSources', surfaceIds: targets.map((s) => s.id), source })}
     />
   );

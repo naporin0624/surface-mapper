@@ -2,7 +2,7 @@ import { createStore } from 'jotai';
 import { describe, expect, it, vi } from 'vitest';
 import { createMemoryUnderlayStore } from '../../underlay/memory-store';
 import type { UnderlayStore } from '../../underlay/store';
-import { toastAtom } from '../toast';
+import { shownNotices } from '../../test/notices';
 import { chooseUnderlayAtom, commitUnderlayOpacityAtom, loadUnderlayAtom, removeUnderlayAtom, setUnderlayOpacityAtom, toggleUnderlayAtom, underlayAtom, underlayDepsAtom } from '.';
 
 const png = (name = 'a.png'): File => new File(['x'], name, { type: 'image/png' });
@@ -183,10 +183,10 @@ describe('underlay atoms when things fail', () => {
     const { jotai } = build(failing());
     await jotai.set(chooseUnderlayAtom, 'Map', png());
     expect(jotai.get(underlayAtom)).toMatchObject({ kind: 'image', source: 'Map' });
-    expect(jotai.get(toastAtom)?.text).toMatch(/下地画像を保存できませんでした/);
+    expect(shownNotices(jotai)[0]).toMatch(/下地画像を保存できませんでした/);
     await jotai.set(loadUnderlayAtom, 'Other');
     expect(jotai.get(underlayAtom)).toEqual({ kind: 'none', source: 'Other' });
-    expect(jotai.get(toastAtom)?.text).toMatch(/下地画像を読み込めませんでした/);
+    expect(shownNotices(jotai)[0]).toMatch(/下地画像を読み込めませんでした/);
   });
 
   it('toasts when saving settings fails but keeps the new settings in-session', async () => {
@@ -194,7 +194,7 @@ describe('underlay atoms when things fail', () => {
     await jotai.set(chooseUnderlayAtom, 'Map', png());
     await jotai.set(toggleUnderlayAtom);
     expect(jotai.get(underlayAtom)).toMatchObject({ visible: false });
-    expect(jotai.get(toastAtom)?.text).toMatch(/設定を保存できませんでした/);
+    expect(shownNotices(jotai)[0]).toMatch(/設定を保存できませんでした/);
   });
 
   it('toasts instead of throwing when the object url cannot be created', async () => {
@@ -204,7 +204,7 @@ describe('underlay atoms when things fail', () => {
     });
     await jotai.set(chooseUnderlayAtom, 'Map', png());
     expect(jotai.get(underlayAtom)).toEqual({ kind: 'none', source: 'Map' });
-    expect(jotai.get(toastAtom)?.text).toMatch(/下地画像を表示できませんでした/);
+    expect(shownNotices(jotai)[0]).toMatch(/下地画像を表示できませんでした/);
   });
 
   it('toasts instead of throwing when the store cannot be built', async () => {
@@ -218,6 +218,6 @@ describe('underlay atoms when things fail', () => {
     });
     await jotai.set(chooseUnderlayAtom, 'Map', png());
     expect(jotai.get(underlayAtom)).toMatchObject({ kind: 'image' });
-    expect(jotai.get(toastAtom)?.text).toMatch(/下地画像を保存できませんでした/);
+    expect(shownNotices(jotai)[0]).toMatch(/下地画像を保存できませんでした/);
   });
 });

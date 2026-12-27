@@ -35,10 +35,6 @@ const setup = async (collections: Collections, prepare?: (obs: FakeObs) => void)
 const useEnvironment = (): void => {
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
-    // jsdom has no modal dialogs
-    HTMLDialogElement.prototype.showModal = function showModal(this: HTMLDialogElement) {
-      this.open = true;
-    };
     vi.stubGlobal(
       'ResizeObserver',
       class {
@@ -121,5 +117,38 @@ describe('Editor across a reconnect', () => {
     await reconnect(made);
     expect(screen.queryByText(made.t.editorLoadFailed('boom'))).toBeNull();
     expect(made.instances.sync.getState().source).toBe('Map');
+  });
+});
+
+describe('Editor while the scene collection is being checked', () => {
+  useEnvironment();
+
+  const blocked = (made: Awaited<ReturnType<typeof setup>>, reason = made.t.reasonCheckingCollection) =>
+    [made.t.toolbarOverlay, made.t.importButton].map((name) => screen.queryByRole('button', { name, description: reason })?.getAttribute('aria-disabled') ?? null);
+
+  it('keeps Overlay and Import unavailable with the reason during a change', async () => {
+    const made = await setup({ A: { Map: mapping(10) }, B: { Map: mapping(40) } });
+    expect(blocked(made)).toEqual([null, null]);
+    await act(async () => made.obs.startCollectionChange());
+    expect(blocked(made)).toEqual(['true', 'true']);
+    fireEvent.click(screen.getByRole('button', { name: made.t.toolbarOverlay }));
+    expect(made.obs.setOverlay).not.toHaveBeenCalledWith('Map', expect.objectContaining({ enabled: true }));
+    made.world.moveTo('B');
+    await act(async () => made.obs.finishCollectionChange());
+    await tick();
+    expect(blocked(made)).toEqual([null, null]);
+  });
+
+  it('keeps them unavailable after a reconnect until the list arrives', async () => {
+    const made = await setup({ A: { Map: mapping(10) } });
+    made.obs.listMappingSources.mockImplementationOnce(() => new Promise(() => undefined));
+    await reconnect(made);
+    expect(blocked(made)).toEqual(['true', 'true']);
+  });
+
+  it('tells that they are unavailable because the dock is not connected', async () => {
+    const made = await setup({ A: { Map: mapping(10) } });
+    await act(async () => made.obs.dropSocket());
+    expect(blocked(made, made.t.connectIdle)).toEqual(['true', 'true']);
   });
 });
