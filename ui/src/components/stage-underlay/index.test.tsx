@@ -14,7 +14,7 @@ afterEach(cleanup);
 
 const setup = async () => {
   const { store } = buildStore(fakeObs(mapping(10)));
-  store.set(underlayDepsAtom, { store: createMemoryUnderlayStore(), createUrl: () => 'blob:1', revokeUrl: vi.fn() });
+  store.set(underlayDepsAtom, { store: createMemoryUnderlayStore(), canShow: async () => true, createUrl: () => 'blob:1', revokeUrl: vi.fn() });
   await act(async () => {
     await store.set(reloadSourcesAtom);
     store.set(selectSourceAtom, 'Map');
