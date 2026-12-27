@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, type ChangeEvent } from 'react';
+import { flushSync } from 'react-dom';
 import { useAtomValue, useSetAtom } from 'jotai';
 import { Button } from '@naporin0624/ui/button';
 import { IconButton } from '@naporin0624/ui/icon-button';
@@ -33,8 +34,18 @@ type ViewProps = {
 
 const percent = (value: number): string => `${String(Math.round(value * 100))}%`;
 
-const ImageControls = ({ underlay, onToggle, onOpacity, onOpacityEnd, onRemove }: Omit<ViewProps, 'underlay' | 'onFile'> & { underlay: UnderlayView }) => {
+type ImageControlsProps = Omit<ViewProps, 'underlay' | 'onFile'> & {
+  underlay: UnderlayView;
+  /** The remove button went away with the image and took the focus with it. */
+  onRemoved: () => void;
+};
+
+const ImageControls = ({ underlay, onToggle, onOpacity, onOpacityEnd, onRemove, onRemoved }: ImageControlsProps) => {
   const t = useT();
+  const removeImage = (button: Element): void => {
+    flushSync(onRemove);
+    if (!button.isConnected) onRemoved();
+  };
   return (
     <>
       <ToggleIconButton aria-label={t.underlayShowLabel} tooltip={t.underlayShowLabel} isSelected={underlay.visible} onPress={onToggle}>
@@ -43,7 +54,7 @@ const ImageControls = ({ underlay, onToggle, onOpacity, onOpacityEnd, onRemove }
       <div className={opacityCls}>
         <RangeField label={t.underlayOpacity} labelPlacement="side" value={underlay.opacity} min={0} max={1} step={0.01} formatValue={percent} onChange={onOpacity} onChangeEnd={onOpacityEnd} />
       </div>
-      <IconButton aria-label={t.underlayRemove} tooltip={t.underlayRemove} onPress={onRemove}>
+      <IconButton aria-label={t.underlayRemove} tooltip={t.underlayRemove} onPress={(e) => removeImage(e.target)}>
         <TrashIcon />
       </IconButton>
     </>
@@ -54,6 +65,7 @@ const ImageControls = ({ underlay, onToggle, onOpacity, onOpacityEnd, onRemove }
 export const UnderlayControlsView = ({ underlay, onFile, ...handlers }: ViewProps) => {
   const t = useT();
   const labelId = useId();
+  const pickId = useId();
   const inputRef = useRef<HTMLInputElement>(null);
   const onChange = (e: ChangeEvent<HTMLInputElement>): void => {
     const input = e.currentTarget;
@@ -66,12 +78,12 @@ export const UnderlayControlsView = ({ underlay, onFile, ...handlers }: ViewProp
       <span id={labelId} className={tagCls}>
         {t.underlayTag}
       </span>
-      <Button aria-haspopup="dialog" onPress={() => inputRef.current?.click()}>
+      <Button id={pickId} aria-haspopup="dialog" onPress={() => inputRef.current?.click()}>
         <ImageIcon />
         {t.underlayPick}
       </Button>
       <input ref={inputRef} className={hiddenInputCls} type="file" accept="image/*" aria-label={t.underlayFileLabel} onChange={onChange} />
-      {underlay === null ? null : <ImageControls underlay={underlay} {...handlers} />}
+      {underlay === null ? null : <ImageControls underlay={underlay} {...handlers} onRemoved={() => document.getElementById(pickId)?.focus()} />}
     </div>
   );
 };
