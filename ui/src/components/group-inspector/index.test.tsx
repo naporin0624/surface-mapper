@@ -108,3 +108,11 @@ describe('GroupInspector ranges', () => {
     expect(screen.getByRole('spinbutton', { name }).getAttribute('aria-describedby')).toBe(range.id);
   });
 });
+
+describe('GroupInspector narrow dock', () => {
+  it.each(['方向', '揃え'])('lets the %s buttons wrap and size to their names', (name) => {
+    setup();
+    const wrapper = screen.getByRole('radiogroup', { name }).closest('[class]:not([role="radiogroup"]):not([class*="d_contents"])');
+    expect([...(wrapper?.classList ?? [])]).toEqual(expect.arrayContaining(['[&_[role="radiogroup"]]:flex-wrap_wrap', '[&_[role="radio"]]:flex-b_[auto]']));
+  });
+});
