@@ -1,14 +1,14 @@
 import type { Mapping } from '../../model/mapping';
 import type { ObsClient } from '../../obs/client';
 import type { Action } from '../../editor/reducer';
-import type { EditorState } from '../../editor/state';
+import { canonicalJson, type EditorState } from '../../editor/state';
 import { createDispatcher } from './dispatcher';
 import { createOutbox } from './outbox';
 import { createOverlayControl } from './overlay';
 import { createReloader } from './reloader';
 import { createResync } from './resync';
 import type { RequestIds } from './request-ids';
-import { createSessionState, type ResyncSnapshot } from './session-state';
+import { createSessionState, type ResyncSnapshot, type SessionState } from './session-state';
 
 export type LoadResult = { editor: EditorState; overlayEnabled: boolean; seq: number };
 
@@ -35,7 +35,14 @@ const PLUGIN_ACTIONS: ReadonlySet<Action['type']> = new Set(['load', 'remote', '
 const selectionChanged = (a: EditorState, b: EditorState): boolean =>
   a.selection.surfaceIds !== b.selection.surfaceIds || a.selection.groupIds !== b.selection.groupIds || a.selection.corner !== b.selection.corner;
 
+/** Undo steps from before the disconnect would overwrite a mapping that changed meanwhile, so only an equal one keeps them. */
+const reconnectAction = (atDisconnect: Mapping | null, mapping: Mapping): Action => {
+  const unchanged = atDisconnect !== null && canonicalJson(atDisconnect) === canonicalJson(mapping);
+  return { type: unchanged ? 'resynced' : 'load', mapping };
+};
+
 type CommitParts = {
+  state: SessionState;
   overlay: ReturnType<typeof createOverlayControl>;
   reloader: ReturnType<typeof createReloader>;
   outbox: ReturnType<typeof createOutbox>;
@@ -47,6 +54,7 @@ const commit = (p: CommitParts, prev: EditorState, next: EditorState, action: Ac
   const local = !PLUGIN_ACTIONS.has(action.type) && next.mapping !== prev.mapping;
   if (selectionChanged(prev, next)) p.overlay.sendSelection();
   if (local) {
+    p.state.setMappingAtDisconnect(null);
     p.reloader.invalidate();
     p.outbox.submit(next.mapping, next.dragging);
   }
@@ -68,7 +76,7 @@ const createSessionParts = (d: SessionDeps) => {
   const overlay = createOverlayControl({ client, source, state, initial: d.initial.overlayEnabled, emit: emitOverlay, fail });
   const dispatcher = createDispatcher({
     state,
-    onCommit: (prev, next, action) => commit({ overlay, reloader, outbox, resync }, prev, next, action),
+    onCommit: (prev, next, action) => commit({ state, overlay, reloader, outbox, resync }, prev, next, action),
     emit: (editor) => d.emit({ type: 'editorChanged', editor }),
   });
   const applyPlugin = (action: Action): void => dispatcher.dispatch(action);
@@ -87,7 +95,19 @@ const createSessionParts = (d: SessionDeps) => {
     onDrained: d.onDrained,
     fail,
   });
-  const reloader = createReloader({ client, source, state, applyLoad: (mapping) => applyPlugin({ type: 'load', mapping }), adoptOverlay: overlay.adopt, fail });
+  const applyFetched = (action: Action): void => {
+    state.setMappingAtDisconnect(null);
+    applyPlugin(action);
+  };
+  const reloader = createReloader({
+    client,
+    source,
+    state,
+    applyLoad: (mapping) => applyFetched({ type: 'load', mapping }),
+    applyReconnect: (mapping) => applyFetched(reconnectAction(state.mappingAtDisconnect(), mapping)),
+    adoptOverlay: overlay.adopt,
+    fail,
+  });
 
   return { state, dispatcher, overlay, outbox, reloader, resync, applyPlugin, fail };
 };
@@ -98,9 +118,10 @@ const reconnectLive = async (p: Parts): Promise<void> => {
   p.resync.update();
   p.overlay.sendSelection();
   if (p.state.unsent() === null) {
-    await p.reloader.reload();
+    await p.reloader.reloadAfterReconnect();
     return;
   }
+  p.state.setMappingAtDisconnect(null);
   p.outbox.reconnect();
   await p.reloader.refreshOverlay();
 };
@@ -117,6 +138,7 @@ const importMapping = async (p: Parts, client: ObsClient, source: string, mappin
 
 const goOffline = (p: Parts): void => {
   p.state.setOnline(false);
+  p.state.setMappingAtDisconnect(p.state.mappingAtDisconnect() ?? p.state.editor().mapping);
   p.reloader.invalidate();
   p.resync.update();
 };
