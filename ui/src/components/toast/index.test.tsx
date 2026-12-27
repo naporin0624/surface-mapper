@@ -2,7 +2,7 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { createStore, Provider } from 'jotai';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { reportErrorAtom } from '../../atoms/toast';
+import { reportErrorAtom, toastQueueAtom } from '../../atoms/toast';
 import { localeAtom, type Locale } from '../../i18n/locale';
 import { LocaleProvider } from '../../i18n/locale-provider';
 import { Toast } from '.';
@@ -93,5 +93,132 @@ describe('Toast dismissal', () => {
     act(() => screen.getByRole('button', { name: '閉じる' }).focus());
     await tick(10000);
     expect(shown()).toHaveLength(1);
+  });
+});
+
+const closeButton = () => screen.getByRole('button', { name: '閉じる' });
+const alertOf = (text: string): HTMLElement => {
+  const found = screen.getAllByRole('alert').find((n) => n.textContent === `エラー${text}`);
+  if (found === undefined) throw new Error(`no notice: ${text}`);
+  return found;
+};
+const enter = (el: Element) => fireEvent.pointerEnter(el, { pointerType: 'mouse' });
+const leave = (el: Element) => fireEvent.pointerLeave(el, { pointerType: 'mouse' });
+
+describe('Toast raised again with the same text', () => {
+  it('stays 5 seconds from the last failure', async () => {
+    const { report } = mount();
+    report('refused');
+    await tick(4500);
+    report('refused');
+    await tick(4900);
+    expect(shown()).toEqual(['エラーrefused']);
+    await tick(200);
+    expect(shown()).toHaveLength(0);
+  });
+
+  it('counts from the last failure when several come within one update', async () => {
+    const { store, report } = mount();
+    act(() => {
+      store.set(reportErrorAtom, 'refused');
+      store.set(reportErrorAtom, 'refused');
+    });
+    await tick(4500);
+    report('refused');
+    await tick(4900);
+    expect(shown()).toHaveLength(1);
+    await tick(200);
+    expect(shown()).toHaveLength(0);
+  });
+
+  it('leaves the notice on screen untouched while a drag keeps failing', async () => {
+    const { store, report } = mount();
+    report('refused');
+    const alert = screen.getByRole('alert');
+    const redraw = vi.fn<() => void>();
+    store.get(toastQueueAtom).subscribe(redraw);
+    for (const _ of Array.from({ length: 200 })) {
+      await tick(50);
+      report('refused');
+    }
+    expect(screen.getByRole('alert')).toBe(alert);
+    expect(redraw).not.toHaveBeenCalled();
+    await tick(5100);
+    expect(shown()).toHaveLength(0);
+  });
+
+  it('does not lengthen the other notices', async () => {
+    const { report } = mount();
+    report('other');
+    report('refused');
+    await tick(4500);
+    report('refused');
+    await tick(600);
+    expect(shown()).toEqual(['エラーrefused']);
+  });
+});
+
+describe('Toast raised again while it is held', () => {
+  it('keeps waiting for the focus, then gives the full time', async () => {
+    const { report } = mount();
+    report('refused');
+    await tick(4500);
+    act(() => closeButton().focus());
+    report('refused');
+    await tick(10000);
+    expect(shown()).toHaveLength(1);
+    act(() => closeButton().blur());
+    await tick(4900);
+    expect(shown()).toHaveLength(1);
+    await tick(200);
+    expect(shown()).toHaveLength(0);
+  });
+
+  it('keeps waiting for the pointer, then gives the full time', async () => {
+    const { report } = mount();
+    report('refused');
+    await tick(4500);
+    const region = screen.getByRole('region');
+    enter(region);
+    report('refused');
+    await tick(10000);
+    expect(shown()).toHaveLength(1);
+    leave(region);
+    await tick(4900);
+    expect(shown()).toHaveLength(1);
+    await tick(200);
+    expect(shown()).toHaveLength(0);
+  });
+});
+
+describe('Toast raised again after another was held', () => {
+  it('restarts a notice that arrived while another was hovered', async () => {
+    const { report } = mount();
+    report('other');
+    const region = screen.getByRole('region');
+    enter(region);
+    report('refused');
+    await tick(1000);
+    leave(region);
+    await tick(3500);
+    report('refused');
+    await tick(1000);
+    expect(alertOf('refused')).toBeTruthy();
+    await tick(4100);
+    expect(shown()).toHaveLength(0);
+  });
+
+  it('does not hold a new notice for the focus the closed one had', async () => {
+    const { store, report } = mount();
+    report('refused');
+    act(() => closeButton().focus());
+    act(() => {
+      const queue = store.get(toastQueueAtom);
+      for (const { key } of queue.visibleToasts) queue.close(key);
+    });
+    report('refused');
+    report('refused');
+    await tick(5100);
+    expect(shown()).toHaveLength(0);
   });
 });

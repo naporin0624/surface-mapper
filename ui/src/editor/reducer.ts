@@ -286,7 +286,7 @@ type Handlers = { [K in Action['type']]: (s: EditorState, a: Extract<Action, { t
 const handlers: Handlers = {
   load: (_s, a) => initialEditorState(a.mapping),
   select: (s, a) => ({ ...s, selection: a.selection }),
-  dragStart: (s) => (s.dragging ? s : { ...s, dragging: true, past: pushPast(s.past, s.mapping), future: [] }),
+  dragStart: (s) => (s.dragging ? s : { ...s, dragging: true, past: pushPast(s.past, s.mapping) }),
   dragCorner: (s, a) => replaceLive(s, followCorner(s.mapping, a.surfaceId, a.index, a.to)),
   dragSurface: (s, a) =>
     isLaidOut(s.mapping, a.surfaceId)
@@ -299,9 +299,10 @@ const handlers: Handlers = {
   dragEnd: (s) => {
     if (!s.dragging) return s;
     const last = s.past.at(-1);
-    // A drag that ended where it started leaves no undo step.
+    // A drag that ended where it started leaves no undo step and keeps redo.
     const unchanged = last !== undefined && canonicalJson(last) === canonicalJson(s.mapping);
-    return { ...s, dragging: false, pendingRemote: null, past: unchanged ? s.past.slice(0, -1) : s.past };
+    const history = unchanged ? { past: s.past.slice(0, -1) } : { future: [] };
+    return { ...s, ...history, dragging: false, pendingRemote: null };
   },
   nudge: (s, a) => (s.selection.corner === null && movableItems(s.mapping, s.selection).length === 0 ? s : commit(s, nudged(s, a.dx, a.dy))),
   setCorner: (s, a) => commit(s, followCorner(s.mapping, a.surfaceId, a.index, a.to)),

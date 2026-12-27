@@ -1,13 +1,24 @@
 import { useEffect } from 'react';
 import { useAtomValue, useSetAtom } from 'jotai';
-import { activateMappingAtom, dispatchAtom, groupSelectionAtom, hasLiveEditorAtom, importAtom, mappingViewAtom, overlayEnabledAtom, setOverlayAtom } from '../../atoms/mapping';
-import { clientAtom, inputsAtom, onlineAtom, pausedAtom, reloadInputsAtom } from '../../atoms/session';
+import {
+  activateMappingAtom,
+  confirmImportTargetAtom,
+  dispatchAtom,
+  groupSelectionAtom,
+  hasLiveEditorAtom,
+  importAtom,
+  mappingViewAtom,
+  overlayEnabledAtom,
+  setOverlayAtom,
+} from '../../atoms/mapping';
+import { clientAtom, inputsAtom, loadGenerationAtom, onlineAtom, pausedAtom, reloadInputsAtom } from '../../atoms/session';
 import { reportErrorAtom } from '../../atoms/toast';
 import { useT } from '../../i18n/use-t';
 import { movableItems } from '../../editor/items';
 import type { EditorState } from '../../editor/state';
 import { tileTarget } from '../../editor/tile-group';
 import { useHistoryKeys } from '../../editor/use-history-keys';
+import type { Mapping } from '../../model/mapping';
 import { ImportExport } from '../import-export';
 import { Inspector } from '../inspector';
 import { Stage } from '../stage';
@@ -20,10 +31,8 @@ import { bodyCls, stageColCls, sideCls, noteCls } from './styles.css';
 const useEditorCommands = () => ({
   dispatch: useSetAtom(dispatchAtom),
   setOverlay: useSetAtom(setOverlayAtom),
-  applyImport: useSetAtom(importAtom),
   group: useSetAtom(groupSelectionAtom),
   reloadInputs: useSetAtom(reloadInputsAtom),
-  reportError: useSetAtom(reportErrorAtom),
 });
 
 const selectionCounts = ({ mapping, selection }: EditorState) => ({
@@ -31,8 +40,10 @@ const selectionCounts = ({ mapping, selection }: EditorState) => ({
   selected: selection.surfaceIds.length + selection.groupIds.length,
 });
 
+type SendBlock = { reason: string } | undefined;
+
 /** Why the plugin cannot be sent to now. */
-const useSendBlock = (): { reason: string } | undefined => {
+const useSendBlock = (): SendBlock => {
   const t = useT();
   const online = useAtomValue(onlineAtom);
   const paused = useAtomValue(pausedAtom);
@@ -49,6 +60,14 @@ const useActivate = (source: string | undefined): void => {
   }, [activate, source]);
 };
 
+const FileActions = ({ source, mapping, sendBlock }: { source: string; mapping: Mapping; sendBlock: SendBlock }) => {
+  const generation = useAtomValue(loadGenerationAtom);
+  const confirmTarget = useSetAtom(confirmImportTargetAtom);
+  const applyImport = useSetAtom(importAtom);
+  const reportError = useSetAtom(reportErrorAtom);
+  return <ImportExport mapping={mapping} target={{ source, generation }} importUnavailable={sendBlock} onConfirmTarget={confirmTarget} onApply={applyImport} onError={reportError} />;
+};
+
 const EditorBody = () => {
   const t = useT();
   const view = useAtomValue(mappingViewAtom);
@@ -56,7 +75,7 @@ const EditorBody = () => {
   const overlayEnabled = useAtomValue(overlayEnabledAtom);
   const inputs = useAtomValue(inputsAtom);
   const client = useAtomValue(clientAtom);
-  const { dispatch, group, setOverlay, applyImport, reloadInputs, reportError } = useEditorCommands();
+  const { dispatch, group, setOverlay, reloadInputs } = useEditorCommands();
   const source = view?.source;
   const sendBlock = useSendBlock();
   useHistoryKeys(dispatch);
@@ -82,7 +101,7 @@ const EditorBody = () => {
         overlayEnabled={overlayEnabled}
         onToggleOverlay={() => setOverlay(!overlayEnabled)}
         overlayUnavailable={sendBlock}
-        fileActions={<ImportExport mapping={editor.mapping} importUnavailable={sendBlock} onApply={applyImport} onError={reportError} />}
+        fileActions={<FileActions source={view.source} mapping={editor.mapping} sendBlock={sendBlock} />}
       >
         <UnderlayControls />
       </Toolbar>

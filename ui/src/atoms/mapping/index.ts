@@ -1,4 +1,4 @@
-import { atom } from 'jotai';
+import { atom, type Getter } from 'jotai';
 import { atomWithRefresh } from 'jotai/utils';
 import type { LoadResult, MappingSyncState } from '../../app/mapping-sync';
 import type { Mapping } from '../../model/mapping';
@@ -12,7 +12,7 @@ import { MAX_TREE_DEPTH } from '../../model/validate-tree';
 import { commandAtom } from '../command';
 import { instancesAtom } from '../instances';
 import { collapsedGroupsAtom } from '../layers';
-import { pausedAtom, resumesAtom, selectedSourceAtom } from '../session';
+import { loadGenerationAtom, pausedAtom, resumesAtom, selectedSourceAtom } from '../session';
 import { streamAtom } from '../stream';
 import { reportErrorAtom } from '../toast';
 
@@ -125,8 +125,23 @@ export const groupSelectionAtom = atom(null, (get, set): void => {
 });
 export const setOverlayAtom = commandAtom((i, enabled: boolean) => i.sync.setOverlay(enabled));
 
+/** The Mapping a file was picked for. The generation tells apart Mappings of the same name in two scene collections. */
+export type ImportTarget = { source: string; generation: number };
+
+/** A new selection moves first and the open source follows, so both have to match. */
+const isOpenTarget = (get: Getter, { source, generation }: ImportTarget): boolean =>
+  get(selectedSourceAtom) === source && get(loadGenerationAtom) === generation && get(instancesAtom).sync.getState().source === source;
+
+/** True while the target is still the open Mapping; otherwise tells that the import is cancelled. */
+export const confirmImportTargetAtom = atom(null, (get, set, target: ImportTarget): boolean => {
+  if (isOpenTarget(get, target)) return true;
+  set(reportErrorAtom, get(messagesAtom).errorImportTargetChanged);
+  return false;
+});
+
 /** Sends the import to the plugin and, only when accepted, reloads the view from it. */
-export const importAtom = atom(null, async (get, _set, mapping: Mapping): Promise<boolean> => {
+export const importAtom = atom(null, async (get, set, target: ImportTarget, mapping: Mapping): Promise<boolean> => {
+  if (!set(confirmImportTargetAtom, target)) return false;
   const { sync } = get(instancesAtom);
   const accepted = await sync.applyImport(mapping);
   if (accepted && sync.getState().online) await sync.reload();

@@ -1,9 +1,11 @@
 import { createStore } from 'jotai';
 import { describe, expect, it, vi } from 'vitest';
 import { createMemoryUnderlayStore } from '../../underlay/memory-store';
-import type { UnderlayStore } from '../../underlay/store';
+import type { UnderlayKey, UnderlayStore } from '../../underlay/store';
 import { shownNotices } from '../../test/notices';
 import { chooseUnderlayAtom, commitUnderlayOpacityAtom, loadUnderlayAtom, removeUnderlayAtom, setUnderlayOpacityAtom, toggleUnderlayAtom, underlayAtom, underlayDepsAtom } from '.';
+
+const keyOf = (source: string, collection: string | null = 'Main'): UnderlayKey => ({ url: 'ws://one', collection, source });
 
 const png = (name = 'a.png'): File => new File(['x'], name, { type: 'image/png' });
 
@@ -33,31 +35,31 @@ const failing = (): UnderlayStore => ({
 describe('underlay atoms', () => {
   it('starts empty', () => {
     const { jotai } = build();
-    expect(jotai.get(underlayAtom)).toEqual({ kind: 'none', source: null });
+    expect(jotai.get(underlayAtom)).toEqual({ kind: 'none', key: null });
   });
 
   it('choosing a file shows it with the defaults and stores it', async () => {
     const { jotai, store } = build();
-    await jotai.set(chooseUnderlayAtom, 'Map', png());
-    expect(jotai.get(underlayAtom)).toMatchObject({ kind: 'image', source: 'Map', url: 'blob:1', visible: true, opacity: 0.6 });
-    expect((await store.load('Map'))?.opacity).toBe(0.6);
+    await jotai.set(chooseUnderlayAtom, keyOf('Map'), png());
+    expect(jotai.get(underlayAtom)).toMatchObject({ kind: 'image', key: keyOf('Map'), url: 'blob:1', visible: true, opacity: 0.6 });
+    expect((await store.load(keyOf('Map')))?.opacity).toBe(0.6);
   });
 
   it('revokes the previous url when the image is replaced', async () => {
     const { jotai, revokeUrl } = build();
-    await jotai.set(chooseUnderlayAtom, 'Map', png());
-    await jotai.set(chooseUnderlayAtom, 'Map', png('b.png'));
+    await jotai.set(chooseUnderlayAtom, keyOf('Map'), png());
+    await jotai.set(chooseUnderlayAtom, keyOf('Map'), png('b.png'));
     expect(revokeUrl.mock.calls).toEqual([['blob:1']]);
   });
 
   it('toggle and a committed opacity change the state and persist it', async () => {
     const { jotai, store } = build();
-    await jotai.set(chooseUnderlayAtom, 'Map', png());
+    await jotai.set(chooseUnderlayAtom, keyOf('Map'), png());
     jotai.set(setUnderlayOpacityAtom, 0.3);
     await jotai.set(commitUnderlayOpacityAtom, 0.25);
     await jotai.set(toggleUnderlayAtom);
     expect(jotai.get(underlayAtom)).toMatchObject({ visible: false, opacity: 0.25 });
-    expect(await store.load('Map')).toMatchObject({ visible: false, opacity: 0.25 });
+    expect(await store.load(keyOf('Map'))).toMatchObject({ visible: false, opacity: 0.25 });
   });
 
   it('settings changes never write the image again', async () => {
@@ -65,7 +67,7 @@ describe('underlay atoms', () => {
     const saveImage = vi.spyOn(memory, 'saveImage');
     const saveSettings = vi.spyOn(memory, 'saveSettings');
     const { jotai } = build(memory);
-    await jotai.set(chooseUnderlayAtom, 'Map', png());
+    await jotai.set(chooseUnderlayAtom, keyOf('Map'), png());
     await jotai.set(toggleUnderlayAtom);
     await jotai.set(commitUnderlayOpacityAtom, 0.1);
     expect(saveImage).toHaveBeenCalledTimes(1);
@@ -74,39 +76,47 @@ describe('underlay atoms', () => {
 
   it('remove clears the state, revokes the url and deletes the stored data', async () => {
     const { jotai, store, revokeUrl } = build();
-    await jotai.set(chooseUnderlayAtom, 'Map', png());
+    await jotai.set(chooseUnderlayAtom, keyOf('Map'), png());
     await jotai.set(removeUnderlayAtom);
-    expect(jotai.get(underlayAtom)).toEqual({ kind: 'none', source: 'Map' });
+    expect(jotai.get(underlayAtom)).toEqual({ kind: 'none', key: keyOf('Map') });
     expect(revokeUrl.mock.calls).toEqual([['blob:1']]);
-    expect(await store.load('Map')).toBeNull();
+    expect(await store.load(keyOf('Map'))).toBeNull();
   });
 });
 
 describe('underlay atoms across sources', () => {
   it('loading another source swaps the underlay and revokes the old url', async () => {
     const { jotai, store, revokeUrl } = build();
-    await store.saveImage('B', { blob: new Blob(['b']), visible: false, opacity: 0.9 });
-    await jotai.set(chooseUnderlayAtom, 'A', png());
-    await jotai.set(loadUnderlayAtom, 'B');
-    expect(jotai.get(underlayAtom)).toMatchObject({ kind: 'image', source: 'B', visible: false, opacity: 0.9 });
+    await store.saveImage(keyOf('B'), { blob: new Blob(['b']), visible: false, opacity: 0.9 });
+    await jotai.set(chooseUnderlayAtom, keyOf('A'), png());
+    await jotai.set(loadUnderlayAtom, keyOf('B'));
+    expect(jotai.get(underlayAtom)).toMatchObject({ kind: 'image', key: keyOf('B'), visible: false, opacity: 0.9 });
     expect(revokeUrl.mock.calls).toEqual([['blob:1']]);
-    await jotai.set(loadUnderlayAtom, 'C');
-    expect(jotai.get(underlayAtom)).toEqual({ kind: 'none', source: 'C' });
+    await jotai.set(loadUnderlayAtom, keyOf('C'));
+    expect(jotai.get(underlayAtom)).toEqual({ kind: 'none', key: keyOf('C') });
+  });
+
+  it('treats the same name in another collection as another source', async () => {
+    const { jotai, revokeUrl } = build();
+    await jotai.set(chooseUnderlayAtom, keyOf('A'), png());
+    await jotai.set(loadUnderlayAtom, keyOf('A', 'Other'));
+    expect(jotai.get(underlayAtom)).toEqual({ kind: 'none', key: keyOf('A', 'Other') });
+    expect(revokeUrl.mock.calls).toEqual([['blob:1']]);
   });
 
   it('loading no source releases the url', async () => {
     const { jotai, revokeUrl } = build();
-    await jotai.set(chooseUnderlayAtom, 'A', png());
+    await jotai.set(chooseUnderlayAtom, keyOf('A'), png());
     await jotai.set(loadUnderlayAtom, null);
-    expect(jotai.get(underlayAtom)).toEqual({ kind: 'none', source: null });
+    expect(jotai.get(underlayAtom)).toEqual({ kind: 'none', key: null });
     expect(revokeUrl.mock.calls).toEqual([['blob:1']]);
   });
 
   it('reloading the source already showing keeps the in-session image', async () => {
     const { jotai, createUrl } = build();
-    await jotai.set(chooseUnderlayAtom, 'A', png());
-    await jotai.set(loadUnderlayAtom, 'A');
-    expect(jotai.get(underlayAtom)).toMatchObject({ kind: 'image', source: 'A', url: 'blob:1' });
+    await jotai.set(chooseUnderlayAtom, keyOf('A'), png());
+    await jotai.set(loadUnderlayAtom, keyOf('A'));
+    expect(jotai.get(underlayAtom)).toMatchObject({ kind: 'image', key: keyOf('A'), url: 'blob:1' });
     expect(createUrl).toHaveBeenCalledTimes(1);
   });
 });
@@ -118,7 +128,7 @@ describe('underlay atoms racing the store', () => {
     const store: UnderlayStore = {
       ...memory,
       load: async (s) => {
-        if (s === source) await gate.promise;
+        if (s.source === source) await gate.promise;
         return memory.load(s);
       },
     };
@@ -127,21 +137,21 @@ describe('underlay atoms racing the store', () => {
 
   it('ignores a slow load that a newer load has overtaken', async () => {
     const { memory, store, release } = slowLoad('A');
-    await memory.saveImage('A', { blob: new Blob(['a']), visible: true, opacity: 0.1 });
+    await memory.saveImage(keyOf('A'), { blob: new Blob(['a']), visible: true, opacity: 0.1 });
     const { jotai } = build(store);
-    const first = jotai.set(loadUnderlayAtom, 'A');
-    await jotai.set(loadUnderlayAtom, 'B');
+    const first = jotai.set(loadUnderlayAtom, keyOf('A'));
+    await jotai.set(loadUnderlayAtom, keyOf('B'));
     release();
     await first;
-    expect(jotai.get(underlayAtom)).toEqual({ kind: 'none', source: 'B' });
+    expect(jotai.get(underlayAtom)).toEqual({ kind: 'none', key: keyOf('B') });
   });
 
   it('ignores a slow load that a choose for the same source has overtaken', async () => {
     const { memory, store, release } = slowLoad('A');
-    await memory.saveImage('A', { blob: new Blob(['old']), visible: true, opacity: 0.1 });
+    await memory.saveImage(keyOf('A'), { blob: new Blob(['old']), visible: true, opacity: 0.1 });
     const { jotai } = build(store);
-    const pending = jotai.set(loadUnderlayAtom, 'A');
-    await jotai.set(chooseUnderlayAtom, 'A', png('new.png'));
+    const pending = jotai.set(loadUnderlayAtom, keyOf('A'));
+    await jotai.set(chooseUnderlayAtom, keyOf('A'), png('new.png'));
     release();
     await pending;
     expect(jotai.get(underlayAtom)).toMatchObject({ kind: 'image', opacity: 0.6, url: 'blob:1' });
@@ -149,13 +159,13 @@ describe('underlay atoms racing the store', () => {
 
   it('ignores a slow load that a remove has overtaken', async () => {
     const { memory, store, release } = slowLoad('A');
-    await memory.saveImage('A', { blob: new Blob(['old']), visible: true, opacity: 0.1 });
+    await memory.saveImage(keyOf('A'), { blob: new Blob(['old']), visible: true, opacity: 0.1 });
     const { jotai } = build(store);
-    const pending = jotai.set(loadUnderlayAtom, 'A');
+    const pending = jotai.set(loadUnderlayAtom, keyOf('A'));
     await jotai.set(removeUnderlayAtom);
     release();
     await pending;
-    expect(jotai.get(underlayAtom)).toEqual({ kind: 'none', source: 'A' });
+    expect(jotai.get(underlayAtom)).toEqual({ kind: 'none', key: keyOf('A') });
   });
 
   it('leaves another source alone when a save finishes after the switch', async () => {
@@ -169,29 +179,29 @@ describe('underlay atoms racing the store', () => {
       },
     };
     const { jotai } = build(store);
-    const saving = jotai.set(chooseUnderlayAtom, 'A', png());
-    await jotai.set(loadUnderlayAtom, 'B');
+    const saving = jotai.set(chooseUnderlayAtom, keyOf('A'), png());
+    await jotai.set(loadUnderlayAtom, keyOf('B'));
     gate.resolve();
     await saving;
-    expect(jotai.get(underlayAtom)).toEqual({ kind: 'none', source: 'B' });
-    expect(await memory.load('A')).not.toBeNull();
+    expect(jotai.get(underlayAtom)).toEqual({ kind: 'none', key: keyOf('B') });
+    expect(await memory.load(keyOf('A'))).not.toBeNull();
   });
 });
 
 describe('underlay atoms when things fail', () => {
   it('keeps working in-session and toasts when storage fails', async () => {
     const { jotai } = build(failing());
-    await jotai.set(chooseUnderlayAtom, 'Map', png());
-    expect(jotai.get(underlayAtom)).toMatchObject({ kind: 'image', source: 'Map' });
+    await jotai.set(chooseUnderlayAtom, keyOf('Map'), png());
+    expect(jotai.get(underlayAtom)).toMatchObject({ kind: 'image', key: keyOf('Map') });
     expect(shownNotices(jotai)[0]).toMatch(/下地画像を保存できませんでした/);
-    await jotai.set(loadUnderlayAtom, 'Other');
-    expect(jotai.get(underlayAtom)).toEqual({ kind: 'none', source: 'Other' });
+    await jotai.set(loadUnderlayAtom, keyOf('Other'));
+    expect(jotai.get(underlayAtom)).toEqual({ kind: 'none', key: keyOf('Other') });
     expect(shownNotices(jotai)[0]).toMatch(/下地画像を読み込めませんでした/);
   });
 
   it('toasts when saving settings fails but keeps the new settings in-session', async () => {
     const { jotai } = build(failing());
-    await jotai.set(chooseUnderlayAtom, 'Map', png());
+    await jotai.set(chooseUnderlayAtom, keyOf('Map'), png());
     await jotai.set(toggleUnderlayAtom);
     expect(jotai.get(underlayAtom)).toMatchObject({ visible: false });
     expect(shownNotices(jotai)[0]).toMatch(/設定を保存できませんでした/);
@@ -202,8 +212,8 @@ describe('underlay atoms when things fail', () => {
     createUrl.mockImplementation(() => {
       throw new Error('no url');
     });
-    await jotai.set(chooseUnderlayAtom, 'Map', png());
-    expect(jotai.get(underlayAtom)).toEqual({ kind: 'none', source: 'Map' });
+    await jotai.set(chooseUnderlayAtom, keyOf('Map'), png());
+    expect(jotai.get(underlayAtom)).toEqual({ kind: 'none', key: keyOf('Map') });
     expect(shownNotices(jotai)[0]).toMatch(/下地画像を表示できませんでした/);
   });
 
@@ -216,7 +226,7 @@ describe('underlay atoms when things fail', () => {
       createUrl: () => 'blob:1',
       revokeUrl: () => undefined,
     });
-    await jotai.set(chooseUnderlayAtom, 'Map', png());
+    await jotai.set(chooseUnderlayAtom, keyOf('Map'), png());
     expect(jotai.get(underlayAtom)).toMatchObject({ kind: 'image' });
     expect(shownNotices(jotai)[0]).toMatch(/下地画像を保存できませんでした/);
   });

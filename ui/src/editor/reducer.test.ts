@@ -30,6 +30,34 @@ describe('drag history', () => {
     expect(moved.mapping.surfaces[0]?.corners[0]).toEqual([5, 0]);
     expect(run(base(), { type: 'dragStart' }, { type: 'dragEnd' }).past).toHaveLength(0);
   });
+
+  describe('redo history', () => {
+    const undone = () => run(base(), sel(['a']), { type: 'nudge', dx: 1, dy: 0 }, { type: 'undo' });
+    const drag = (dx: number): Action => ({ type: 'dragSurface', surfaceId: 'a', dx, dy: 0 });
+
+    it('survives a press that moves nothing', () => {
+      const s = run(undone(), { type: 'dragStart' }, { type: 'dragEnd' }, { type: 'redo' });
+      expect(s.mapping.surfaces[0]?.corners[0]).toEqual([1, 0]);
+    });
+    it('survives a drag that returns to where it started', () => {
+      const s = run(undone(), { type: 'dragStart' }, drag(5), drag(-5), { type: 'dragEnd' });
+      expect(s.future).toEqual(undone().future);
+      expect(s.past).toEqual(undone().past);
+    });
+    it('survives a press during which a remote change arrives', () => {
+      const s = run(undone(), { type: 'dragStart' }, { type: 'remote', mapping: mk(surf('z', 0, 0)), requestId: null }, { type: 'dragEnd' });
+      expect(s.future).toEqual(undone().future);
+    });
+    it('is cleared by a drag that moved something', () => {
+      const s = run(undone(), { type: 'dragStart' }, drag(5), { type: 'dragEnd' });
+      expect(s.future).toHaveLength(0);
+      expect(s.past).toHaveLength(1);
+    });
+    it('cannot be used while a drag is in progress', () => {
+      const dragging = run(undone(), { type: 'dragStart' }, drag(5));
+      expect(reducer(dragging, { type: 'redo' }).mapping).toBe(dragging.mapping);
+    });
+  });
 });
 
 describe('edits', () => {

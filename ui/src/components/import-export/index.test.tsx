@@ -12,7 +12,7 @@ const trigger = () => screen.getByRole('button', { name: 'インポート' });
 /** As after the file chooser: the focus is still on Import when the file arrives. */
 const openDialog = async (onApply = vi.fn(async () => true)) => {
   const user = userEvent.setup();
-  render(<ImportExport mapping={mapping(10)} onApply={onApply} onError={vi.fn()} />);
+  render(<ImportExport mapping={mapping(10)} target={{ source: 'Map', generation: 0 }} onConfirmTarget={() => true} onApply={onApply} onError={vi.fn()} />);
   act(() => trigger().focus());
   const json = JSON.stringify({ ...mapping(10), canvas: { width: 1280, height: 720 } });
   await act(async () => {

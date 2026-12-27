@@ -4,13 +4,14 @@ import { Provider, useAtomValue } from 'jotai';
 import { StrictMode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { lifecycleAtom } from '../../atoms/lifecycle';
-import { selectSourceAtom } from '../../atoms/session';
+import { connectAtom, selectSourceAtom } from '../../atoms/session';
 import { shownNotices } from '../../test/notices';
 import { underlayDepsAtom } from '../../atoms/underlay';
-import { fakeObs, mapping } from '../../test/fake-obs';
+import { fakeObs, mapping, withCollections } from '../../test/fake-obs';
 import { buildStore } from '../../test/store-harness';
 import { createMemoryUnderlayStore } from '../../underlay/memory-store';
-import type { UnderlayStore } from '../../underlay/store';
+import type { UnderlayKey, UnderlayStore } from '../../underlay/store';
+import { DEFAULT_URL } from '../../storage';
 import { Editor } from '../editor';
 
 const Mounted = () => {
@@ -18,10 +19,11 @@ const Mounted = () => {
   return <Editor />;
 };
 
+const mapKey: UnderlayKey = { url: DEFAULT_URL, collection: 'Untitled', source: 'Map' };
+
 const png = (name = 'floor.png'): File => new File(['x'], name, { type: 'image/png' });
 
-const renderEditor = async (underlayStore: UnderlayStore = createMemoryUnderlayStore(), strict = false) => {
-  const obs = fakeObs(mapping(10));
+const renderEditor = async (underlayStore: UnderlayStore = createMemoryUnderlayStore(), strict = false, obs = fakeObs(mapping(10))) => {
   const { store } = buildStore(obs);
   const createUrl = vi.fn((): string => `blob:${String(createUrl.mock.calls.length)}`);
   const revokeUrl = vi.fn();
@@ -102,13 +104,13 @@ describe('underlay controls editing and persistence', () => {
     });
     expect(underlayImage()?.style.opacity).toBe('0.59');
     expect(screen.getByRole('slider', { name: '濃さ' }).getAttribute('aria-valuetext')).toBe('59%');
-    expect((await underlayStore.load('Map'))?.opacity).toBe(0.59);
+    expect((await underlayStore.load(mapKey))?.opacity).toBe(0.59);
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: '下地を表示' }));
       await vi.advanceTimersByTimeAsync(0);
     });
     expect(underlayImage()).toBeNull();
-    expect((await underlayStore.load('Map'))?.visible).toBe(false);
+    expect((await underlayStore.load(mapKey))?.visible).toBe(false);
   });
 
   it('remove clears the underlay, hides the controls and deletes the stored data', async () => {
@@ -120,7 +122,7 @@ describe('underlay controls editing and persistence', () => {
     });
     expect(underlayImage()).toBeNull();
     expect(screen.queryByRole('slider', { name: '濃さ' })).toBeNull();
-    expect(await underlayStore.load('Map')).toBeNull();
+    expect(await underlayStore.load(mapKey)).toBeNull();
     expect(revokeUrl.mock.calls).toEqual([['blob:1']]);
   });
 });
@@ -128,7 +130,7 @@ describe('underlay controls editing and persistence', () => {
 describe('underlay controls per source and on failure', () => {
   it('loads the stored underlay for a source on open and swaps it when the source changes', async () => {
     const stored = createMemoryUnderlayStore();
-    await stored.saveImage('Map', { blob: new Blob(['m']), visible: true, opacity: 0.4 });
+    await stored.saveImage(mapKey, { blob: new Blob(['m']), visible: true, opacity: 0.4 });
     const { store } = await renderEditor(stored);
     expect(underlayImage()).not.toBeNull();
     expect(screen.getByRole('slider', { name: '濃さ' }).getAttribute('aria-valuetext')).toBe('40%');
@@ -159,7 +161,7 @@ describe('underlay controls per source and on failure', () => {
 describe('underlay controls lifecycle and isolation', () => {
   it('loads the stored underlay once under StrictMode', async () => {
     const stored = createMemoryUnderlayStore();
-    await stored.saveImage('Map', { blob: new Blob(['m']), visible: true, opacity: 0.4 });
+    await stored.saveImage(mapKey, { blob: new Blob(['m']), visible: true, opacity: 0.4 });
     const { createUrl, revokeUrl } = await renderEditor(stored, true);
     expect(underlayImage()).not.toBeNull();
     expect(createUrl).toHaveBeenCalledTimes(1);
@@ -197,6 +199,60 @@ describe('underlay controls lifecycle and isolation', () => {
     gate.resolve();
     await act(() => vi.advanceTimersByTimeAsync(0));
     expect(underlayImage()).toBeNull();
-    expect(await memory.load('Map')).not.toBeNull();
+    expect(await memory.load(mapKey)).not.toBeNull();
+  });
+});
+
+describe('underlay controls across scene collections', () => {
+  const start = async (names: readonly string[]) => {
+    const obs = fakeObs(mapping(10));
+    const world = withCollections(obs, Object.fromEntries(names.map((name) => [name, { Map: mapping(10) }])), 'A');
+    const made = await renderEditor(createMemoryUnderlayStore(), false, obs);
+    const switchTo = async (name: string): Promise<void> => {
+      await act(async () => {
+        world.switchTo(name);
+        await vi.advanceTimersByTimeAsync(0);
+      });
+    };
+    return { ...made, switchTo };
+  };
+
+  it('shows the image only in the collection it was chosen in, even under the same Mapping name', async () => {
+    const { switchTo } = await start(['A', 'B']);
+    await choose();
+    expect(underlayImage()).not.toBeNull();
+    await switchTo('B');
+    expect(screen.getByRole('button', { name: '画像…' })).toBeTruthy();
+    expect(underlayImage()).toBeNull();
+    await switchTo('A');
+    expect(underlayImage()).not.toBeNull();
+  });
+
+  it('loads nothing again when the same collection is listed again', async () => {
+    const { obs, underlayStore } = await start(['A']);
+    const load = vi.spyOn(underlayStore, 'load');
+    await act(async () => {
+      obs.changeInventory();
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(load).not.toHaveBeenCalled();
+  });
+});
+
+describe('underlay controls across OBS instances', () => {
+  it('shows nothing of another OBS with the same collection and Mapping names', async () => {
+    const { store } = await renderEditor();
+    const connect = async (url: string): Promise<void> => {
+      await act(async () => {
+        store.set(connectAtom, { url, password: '' });
+        await vi.advanceTimersByTimeAsync(0);
+      });
+    };
+    await choose();
+    await connect('ws://other:4455');
+    expect(screen.getByRole('button', { name: '画像…' })).toBeTruthy();
+    expect(underlayImage()).toBeNull();
+    await connect(DEFAULT_URL);
+    expect(underlayImage()).not.toBeNull();
   });
 });

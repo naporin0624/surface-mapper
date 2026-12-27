@@ -2,11 +2,12 @@
 import { act, cleanup, render, screen } from '@testing-library/react';
 import { Provider } from 'jotai';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { selectSourceAtom } from '../../atoms/session';
+import { reloadSourcesAtom, selectSourceAtom } from '../../atoms/session';
 import { chooseUnderlayAtom, toggleUnderlayAtom, underlayDepsAtom } from '../../atoms/underlay';
 import { fakeObs, mapping } from '../../test/fake-obs';
 import { buildStore } from '../../test/store-harness';
 import { createMemoryUnderlayStore } from '../../underlay/memory-store';
+import { DEFAULT_URL } from '../../storage';
 import { StageUnderlay, UnderlayImage } from '.';
 
 afterEach(cleanup);
@@ -15,8 +16,9 @@ const setup = async () => {
   const { store } = buildStore(fakeObs(mapping(10)));
   store.set(underlayDepsAtom, { store: createMemoryUnderlayStore(), createUrl: () => 'blob:1', revokeUrl: vi.fn() });
   await act(async () => {
+    await store.set(reloadSourcesAtom);
     store.set(selectSourceAtom, 'Map');
-    await store.set(chooseUnderlayAtom, 'Map', new File(['x'], 'a.png', { type: 'image/png' }));
+    await store.set(chooseUnderlayAtom, { url: DEFAULT_URL, collection: 'Untitled', source: 'Map' }, new File(['x'], 'a.png', { type: 'image/png' }));
   });
   render(
     <Provider store={store}>
