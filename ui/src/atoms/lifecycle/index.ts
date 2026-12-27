@@ -11,20 +11,27 @@ const reloadCatalog = (session: ObsSession) => (): void => {
   void session.reloadInputs();
 };
 
+const reportDiscarded = (set: Setter, dropped: boolean): void => {
+  if (dropped) set(reportErrorAtom, EDITS_DISCARDED);
+};
+
+/** Nothing is asked of a source that is gone; a list that could not be read tells nothing. */
+const reconnectListed = (session: ObsSession, sync: MappingSync, set: Setter): void => {
+  const { sources, sourcesError } = session.getState();
+  if (sourcesError === null) reportDiscarded(set, sync.abandonRemoved(sources.map((s) => s.name)));
+  void sync.reconnect();
+};
+
 /** Unsent edits are resent and the selection loaded only now that the list agrees with the collection. */
 const resume = (session: ObsSession, sync: MappingSync, set: Setter, e: Extract<ObsSessionEvent, { type: 'listSettled' }>): void => {
   if (session.getState().conn.kind !== 'open') return;
   const resuming = !sync.getState().online || e.switched;
-  if (resuming) void sync.reconnect();
+  if (resuming) reconnectListed(session, sync, set);
   if (!resuming && !e.recreated) return;
   set(activateUnopenedMappingAtom, e.reselected);
 };
 
 const followConnection = (session: ObsSession, sync: MappingSync, open: boolean): void => (open ? reloadCatalog(session)() : sync.goOffline());
-
-const reportDiscarded = (set: Setter, dropped: boolean): void => {
-  if (dropped) set(reportErrorAtom, EDITS_DISCARDED);
-};
 
 const followSession =
   (session: ObsSession, sync: MappingSync, set: Setter) =>
