@@ -8,6 +8,7 @@ import { BulkSourceFields } from '../../components/bulk-source-fields';
 import { GroupInspector } from '../../components/group-inspector';
 import { Inspector } from '../../components/inspector';
 import { MaskFields } from '../../components/mask-fields';
+import { CornerFields } from '../../components/corner-fields';
 import { LayerTree } from '../../components/layer-tree';
 import { StageGroupFrame } from '../../components/stage-group-frame';
 import { StageMaskHandles } from '../../components/stage-mask-handles';
@@ -225,6 +226,12 @@ const InspectorCases = () => (
     <Case title="Inspector / グループが位置を決めています">
       <Inspector mapping={inspectorSample} selection={{ surfaceIds: ['a'], groupIds: [], corner: null }} shapeEdit={null} inputs={['src']} dispatch={noop} />
     </Case>
+    <Case title="CornerFields / なし">
+      <CornerFields surface={surf('a', 0, 0, 500, 300)} selection={emptySelection()} shapeEdit={null} dispatch={noop} />
+    </Case>
+    <Case title="CornerFields / 右上を選択">
+      <CornerFields surface={surf('a', 0, 0, 500, 300)} selection={{ surfaceIds: ['a'], groupIds: [], corner: { surfaceId: 'a', index: 1 } }} shapeEdit={null} dispatch={noop} />
+    </Case>
     <Case title="BulkSourceFields / 混在">
       <BulkSourceFields targets={bulkMixed} inputs={bulkInputs} counts={bulkCounts} dispatch={noop} />
     </Case>
@@ -239,6 +246,9 @@ const InspectorCases = () => (
     </Case>
     <Case title="MaskFields / 円">
       <MaskFields surface={{ ...surf('a', 0, 0, 500, 300), mask: { type: 'ellipse', x: 0.1, y: 0.1, width: 0.8, height: 0.8 } }} shapeEdit={null} dispatch={noop} />
+    </Case>
+    <Case title="MaskFields / 幅が 0 の円">
+      <MaskFields surface={{ ...surf('a', 0, 0, 0, 300), mask: initialMask('ellipse') }} shapeEdit={null} dispatch={noop} />
     </Case>
     <Case title="MaskFields / 多角形（頂点 2 を選択）">
       <MaskFields surface={{ ...surf('a', 0, 0, 500, 300), mask: initialMask('polygon') }} shapeEdit={{ surfaceId: 'a', vertex: 1 }} dispatch={noop} />
