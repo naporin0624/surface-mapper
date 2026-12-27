@@ -3,7 +3,7 @@ import type { ObsClient } from '../../obs/client';
 import type { Action } from '../../editor/reducer';
 import { canonicalJson, type EditorState } from '../../editor/state';
 import { createDispatcher } from './dispatcher';
-import { createImports, type Verdict } from './imports';
+import { createImports, type HandedImports, type Verdict } from './imports';
 import { createInputRename } from './input-rename';
 import { createOutbox } from './outbox';
 import { createOverlayControl } from './overlay';
@@ -196,13 +196,28 @@ const close = (p: Parts): boolean => {
   return draining;
 };
 
-/** Gives the unsent edit to the session that replaces this one and retires this one without sending. */
-const handOver = (p: Parts): Mapping | null => {
+/** What a closed session still owes to its source, for the session that opens it again. */
+export type HandedOver = { unsent: Mapping | null; imports: HandedImports };
+
+/** Ends all sending, that of an import waiting to be sent again included; returns the edit that was not delivered. */
+const stopSending = (p: Parts): Mapping | null => {
   p.imports.overtake();
-  p.imports.forgetDisplaced();
   const unsent = p.outbox.discard();
   p.outbox.dispose();
   return unsent;
+};
+
+const handOver = (p: Parts): HandedOver => {
+  const imports = p.imports.handOver();
+  return { unsent: stopSending(p), imports };
+};
+
+/** Takes over imports; the check that a hand-over cut short starts again here. */
+const adoptImports = async (p: Parts, imports: HandedImports): Promise<void> => {
+  p.imports.adopt(imports);
+  if (!imports.checking || !p.state.online()) return;
+  const verdict = await p.imports.check();
+  if (verdict !== null) p.imports.conclude(verdict);
 };
 
 /** Retires the session without sending anything, for a source that may no longer be the one it was; true when an edit was lost. */
@@ -211,7 +226,7 @@ const abandon = (p: Parts): boolean => {
   p.reloader.invalidate();
   p.resync.dispose();
   const displaced = p.imports.abandon();
-  return handOver(p) !== null || displaced;
+  return stopSending(p) !== null || displaced;
 };
 
 /** abandon() for a source that was replaced under its name: the imports it owed an answer end here. */
@@ -267,11 +282,11 @@ export const createSourceSession = (d: SessionDeps) => {
     adoptOverlay: p.overlay.adopt,
     ownsOverlay: p.overlay.owned,
     applyImport: (mapping: Mapping): Promise<boolean> => importMapping(p, mapping),
-    importing: p.imports.pending,
     /** Whether an edit is still to be sent, or to be given back by an import. */
     holdsEdit: (): boolean => (p.state.unsent() ?? p.imports.displaced()) !== null,
     close: (): boolean => close(p),
-    handOver: (): Mapping | null => handOver(p),
+    handOver: (): HandedOver => handOver(p),
+    adoptImports: (imports: HandedImports): void => void adoptImports(p, imports),
     /** Takes over an edit another session of this source had not delivered yet. */
     adopt: (mapping: Mapping): void => p.outbox.submit(mapping, false),
     abandon: (): boolean => abandon(p),

@@ -1,4 +1,3 @@
-import type { Mapping } from '../../model/mapping';
 import type { ObsClient } from '../../obs/client';
 import { initialEditorState, type EditorState } from '../../editor/state';
 import type { createPluginFeed } from './plugin-feed';
@@ -7,7 +6,7 @@ import type { RequestIds } from './request-ids';
 import { createDrainSet } from './drain-set';
 import { createOverlayClaims } from './overlay-claims';
 import { createResyncMode } from './resync-mode';
-import { createSourceSession, type LoadResult, type SessionEvent, type SourceSession } from './source-session';
+import { createSourceSession, type HandedOver, type LoadResult, type SessionEvent, type SourceSession } from './source-session';
 
 export type SwitcherEvent = SessionEvent | { type: 'sourceChanged'; source: string | null } | { type: 'onlineChanged'; online: boolean };
 
@@ -78,6 +77,14 @@ type OpenerParts = {
   isOnline: () => boolean;
 };
 
+/** A displaced edit is shown but not sent, so what the plugin holds has to be fetched once its import is settled. */
+const editorFor = (loaded: LoadResult, handed: HandedOver | null): EditorState => {
+  if (handed === null) return loaded.editor;
+  const { unsent, imports } = handed;
+  if (unsent !== null) return initialEditorState(unsent);
+  return imports.displaced === null ? loaded.editor : { ...initialEditorState(imports.displaced.edit), needsResync: true };
+};
+
 /** Moves the active slot from one source to the next, along with what the old session still owes. */
 const createOpener = (d: SwitcherDeps, { slot, draining, claims, isOnline }: OpenerParts) => {
   const leave = (): void => {
@@ -87,16 +94,17 @@ const createOpener = (d: SwitcherDeps, { slot, draining, claims, isOnline }: Ope
     if (!leaving.close()) draining.remove(leaving);
   };
 
-  const activate = (source: string, loaded: LoadResult, handed: Mapping | null): void => {
+  const activate = (source: string, loaded: LoadResult, handed: HandedOver | null): void => {
     const updates = d.feed.since(source, loaded.seq);
-    const editor = handed === null ? loaded.editor : initialEditorState(handed);
+    const editor = editorFor(loaded, handed);
     const overlayEnabled = updates.overlay ?? loaded.overlayEnabled;
     const created = createSession(d, draining, { source, editor, overlayEnabled, overlayClaimed: claims.take(source), online: isOnline() });
+    if (handed !== null) created.adoptImports(handed.imports);
     slot.put(created);
     d.emit({ type: 'sourceChanged', source });
     if (slot.current() !== created) return;
-    created.begin(handed === null ? updates.mapping : undefined);
-    if (handed !== null) created.adopt(handed);
+    created.begin(editor === loaded.editor ? updates.mapping : undefined);
+    if (handed !== null && handed.unsent !== null) created.adopt(handed.unsent);
   };
 
   const open = (source: string, loaded: LoadResult): void => {

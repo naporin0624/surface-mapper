@@ -1,16 +1,15 @@
-import type { Mapping } from '../../model/mapping';
-import type { SourceSession } from './source-session';
+import type { HandedOver, SourceSession } from './source-session';
 
 /** Closed sessions that still hold an unsent edit or an unanswered import for their own source. */
 export const createDrainSet = () => {
   const sessions = new Set<SourceSession>();
 
-  const takeOver = (source: string): Mapping | null => {
-    const old = [...sessions].filter((s) => s.source() === source);
-    const handed = old.map((s) => s.handOver());
-    // one still importing stays: it has to tell how the import ended
-    old.filter((s) => !s.importing()).forEach((s) => sessions.delete(s));
-    return handed.find((m) => m !== null) ?? null;
+  /** There is at most one per source, as opening it takes over the one before. */
+  const takeOver = (source: string): HandedOver | null => {
+    const old = [...sessions].find((s) => s.source() === source);
+    if (old === undefined) return null;
+    sessions.delete(old);
+    return old.handOver();
   };
 
   const abandonAll = (): boolean => {
