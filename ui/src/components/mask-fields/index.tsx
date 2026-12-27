@@ -136,7 +136,6 @@ export const MaskFields = ({ surface, shapeEdit, dispatch }: FieldProps & { shap
         <div className={fitCls}>
           <ButtonGroup
             aria-label={t.maskHeading}
-            selectOnFocusMove
             options={kindsOf(t)}
             value={maskKind(surface)}
             onChange={(kind) => {
