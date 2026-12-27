@@ -227,7 +227,7 @@ const followOverlay = (p: Parts, overlayEnabled: boolean | undefined): void => {
 };
 
 const applyRemote = (p: Parts, mapping: Mapping, overlayEnabled: boolean | undefined, requestId: string | null): void => {
-  p.applyPlugin({ type: 'remote', mapping, requestId });
+  p.applyPlugin({ type: 'remote', mapping, requestId, unsent: p.state.unsent() !== null });
   followOverlay(p, overlayEnabled);
 };
 

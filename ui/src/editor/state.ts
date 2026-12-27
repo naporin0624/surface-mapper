@@ -26,7 +26,7 @@ export type EditorState = {
   /** Own sends not yet echoed back by the plugin, oldest first (max 32). */
   inFlight: readonly InFlightEntry[];
   pendingRemote: Mapping | null;
-  /** A foreign remote replaced local while own sends were in flight: the plugin may hold something else. */
+  /** A foreign remote replaced local while own edits were unsent or in flight: the plugin may hold something else. */
   needsResync: boolean;
   shapeEdit: ShapeEdit | null;
   nudgeRun: NudgeRun | null;
