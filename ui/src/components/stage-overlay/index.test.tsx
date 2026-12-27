@@ -68,6 +68,25 @@ describe('StageOverlay pasteboard', () => {
   });
 });
 
+describe('StageOverlay corner handles', () => {
+  it('gives each handle exactly one fill class, the accent one only when selected', () => {
+    const { container } = render(
+      <svg>
+        <StageOverlay
+          mapping={mapOf(surf('s1', 0, 0))}
+          shapeEdit={null}
+          selection={{ ...emptySelection(), surfaceIds: ['s1'], corner: { surfaceId: 's1', index: 1 } }}
+          visibleIds={new Set(['s1'])}
+          scale={1}
+          drag={drag([])}
+        />
+      </svg>,
+    );
+    const fills = Array.from(container.querySelectorAll('rect[data-corner]')).map((r) => Array.from(r.classList).filter((name) => name.startsWith('fill_')));
+    expect(fills).toEqual([['fill_bg.canvas'], ['fill_accent.base'], ['fill_bg.canvas'], ['fill_bg.canvas']]);
+  });
+});
+
 describe('StageOverlay laid-out surfaces and group frames', () => {
   const grouped = {
     ...mapOf(surf('s1', 0, 0), surf('s2', 50, 0), surf('s3', 200, 0)),
