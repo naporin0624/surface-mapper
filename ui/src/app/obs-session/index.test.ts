@@ -1208,6 +1208,17 @@ describe('a pause that lasts', () => {
     expect(made.session.getState().inputs).toEqual([]);
   });
 
+  it('leaves nothing of inputs listed during the unfinished change either', async () => {
+    const made = await connected();
+    made.session.collectionChanging();
+    await made.session.reloadInputs();
+    made.f.listInputs.mockResolvedValue(null);
+    await settle(5000);
+    await made.session.reloadSources();
+    await settle();
+    expect(made.session.getState().inputs).toEqual([]);
+  });
+
   it('leaves the inputs alone on a reload that gets out of nothing', async () => {
     const made = await connected();
     made.f.listInputs.mockClear();

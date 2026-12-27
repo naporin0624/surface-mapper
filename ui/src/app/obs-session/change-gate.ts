@@ -65,7 +65,10 @@ const createGatedCommands = ({ store, catalog, selection }: Pick<ChangeGateDeps,
     const unfinished = change.changing();
     if (unfinished && !store.get().stalled) return Promise.resolve();
     change.end();
-    if (unfinished) void catalog.reloadInputs();
+    if (unfinished) {
+      catalog.invalidate();
+      void catalog.reloadInputs();
+    }
     return catalog.reloadSources();
   },
   /** Ignored while changing, when the lists are partial. */
