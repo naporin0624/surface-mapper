@@ -1,7 +1,7 @@
 import type { Mapping } from '../../model/mapping';
 import type { ObsClient } from '../../obs/client';
 import type { Action } from '../../editor/reducer';
-import type { EditorState } from '../../editor/state';
+import { canonicalJson, type EditorState } from '../../editor/state';
 import { createDispatcher } from './dispatcher';
 import { createOutbox } from './outbox';
 import { createOverlayControl } from './overlay';
@@ -34,6 +34,9 @@ const PLUGIN_ACTIONS: ReadonlySet<Action['type']> = new Set(['load', 'remote', '
 
 const selectionChanged = (a: EditorState, b: EditorState): boolean =>
   a.selection.surfaceIds !== b.selection.surfaceIds || a.selection.groupIds !== b.selection.groupIds || a.selection.corner !== b.selection.corner;
+
+/** Undo steps from before the disconnect would overwrite a mapping that changed meanwhile, so only an equal one keeps them. */
+const reconnectAction = (atDisconnect: Mapping, mapping: Mapping): Action => ({ type: canonicalJson(atDisconnect) === canonicalJson(mapping) ? 'resynced' : 'load', mapping });
 
 type CommitParts = {
   overlay: ReturnType<typeof createOverlayControl>;
@@ -87,7 +90,15 @@ const createSessionParts = (d: SessionDeps) => {
     onDrained: d.onDrained,
     fail,
   });
-  const reloader = createReloader({ client, source, state, applyLoad: (mapping) => applyPlugin({ type: 'load', mapping }), adoptOverlay: overlay.adopt, fail });
+  const reloader = createReloader({
+    client,
+    source,
+    state,
+    applyLoad: (mapping) => applyPlugin({ type: 'load', mapping }),
+    applyReconnect: (mapping) => applyPlugin(reconnectAction(state.mappingAtDisconnect(), mapping)),
+    adoptOverlay: overlay.adopt,
+    fail,
+  });
 
   return { state, dispatcher, overlay, outbox, reloader, resync, applyPlugin, fail };
 };
@@ -98,7 +109,7 @@ const reconnectLive = async (p: Parts): Promise<void> => {
   p.resync.update();
   p.overlay.sendSelection();
   if (p.state.unsent() === null) {
-    await p.reloader.reload();
+    await p.reloader.reloadAfterReconnect();
     return;
   }
   p.outbox.reconnect();
@@ -117,6 +128,7 @@ const importMapping = async (p: Parts, client: ObsClient, source: string, mappin
 
 const goOffline = (p: Parts): void => {
   p.state.setOnline(false);
+  p.state.setMappingAtDisconnect(p.state.editor().mapping);
   p.reloader.invalidate();
   p.resync.update();
 };
