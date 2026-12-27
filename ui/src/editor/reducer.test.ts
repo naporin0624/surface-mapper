@@ -32,6 +32,17 @@ describe('drag history', () => {
     expect(run(base(), { type: 'dragStart' }, { type: 'dragEnd' }).past).toHaveLength(0);
   });
 
+  it.each<Action>([
+    { type: 'dragCorner', surfaceId: 'a', index: 0, to: [5, 5] },
+    { type: 'dragSurface', surfaceId: 'a', dx: 5, dy: 0 },
+    { type: 'dragItems', ids: ['a'], dx: 5, dy: 0 },
+    { type: 'dragMask', surfaceId: 'a', mask: { type: 'ellipse', x: 0, y: 0, width: 1, height: 1 } },
+  ])('$type changes nothing once a load has ended the drag', (move) => {
+    const s = run(base(), { type: 'dragStart' }, move, { type: 'load', mapping: base().mapping });
+    expect(reducer(s, move)).toBe(s);
+    expect(run(s, move, { type: 'dragEnd' })).toBe(s);
+  });
+
   describe('with a full history', () => {
     const full = () => run(base(), sel(['a']), ...Array.from({ length: 100 }, () => ({ type: 'nudge', dx: 1, dy: 0 }) as const));
 
@@ -1197,12 +1208,13 @@ describe('non-finite mask', () => {
 
   it.each(bad)('setMask and dragMask ignore %j', (mask) => {
     const s = start();
+    const dragging = reducer(s, { type: 'dragStart' });
     expect(reducer(s, { type: 'setMask', surfaceId: 'a', mask })).toBe(s);
-    expect(reducer(s, { type: 'dragMask', surfaceId: 'a', mask })).toBe(s);
+    expect(reducer(dragging, { type: 'dragMask', surfaceId: 'a', mask })).toBe(dragging);
   });
 
   it('dragMask still applies a finite mask', () => {
     const mask: Mask = { type: 'ellipse', x: -0.5, y: 0, width: 2, height: 1 };
-    expect(reducer(start(), { type: 'dragMask', surfaceId: 'a', mask }).mapping.surfaces[0]?.mask).toEqual(mask);
+    expect(run(start(), { type: 'dragStart' }, { type: 'dragMask', surfaceId: 'a', mask }).mapping.surfaces[0]?.mask).toEqual(mask);
   });
 });

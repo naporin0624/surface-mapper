@@ -269,7 +269,8 @@ export const useStageDrag = ({ state, dispatch, svgRef, scale }: Args): StageDra
   const masks = maskPresses(state, dispatch, toCanvas, begin);
 
   return {
-    guides,
+    // a load may end the drag before the release
+    guides: state.dragging ? guides : NO_GUIDES,
     onBackgroundDown: primaryOnly((e) => backgroundPress(state, dispatch, toCanvas(e))),
     onCornerDown: primaryOnly((e, surfaceId: string, index: CornerIndex) => {
       e.stopPropagation();

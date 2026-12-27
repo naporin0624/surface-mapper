@@ -24,35 +24,63 @@ const svg = (rect = PASTEBOARD_RECT): SVGSVGElement =>
 const pointer = (x: number, y: number, altKey = false, mods: { shiftKey?: boolean; metaKey?: boolean; ctrlKey?: boolean; button?: number } = {}): Pointer =>
   ({ clientX: x, clientY: y, altKey, pointerId: 1, button: 0, shiftKey: false, metaKey: false, ...mods, stopPropagation: vi.fn() }) as unknown as Pointer;
 
-const setup = () => {
-  const surfaces = [surf('a', 0, 0, 100, 100), surf('b', 1000, 300, 100, 50)];
-  const state = initialEditorState({ ...mapOf(...surfaces), grid: { size: 1000 } });
-  const ref: RefObject<SVGSVGElement | null> = { current: svg() };
-  return renderHook(() => useStageDrag({ state, dispatch: vi.fn(), svgRef: ref, scale: 1 }));
-};
+const setup = () => live({ ...mapOf(surf('a', 0, 0, 100, 100), surf('b', 1000, 300, 100, 50)), grid: { size: 1000 } });
 
 const topLine = { origin: [0, 0], dir: [1, 0] };
 
 describe('useStageDrag guides', () => {
   it('exposes the guide of a line snap during a corner drag and clears it on release', () => {
-    const { result } = setup();
-    act(() => result.current.onCornerDown(pointer(1000, 300), 'b', 0));
-    act(() => result.current.onMove(pointer(1500, 3)));
-    expect(result.current.guides).toEqual([topLine]);
-    act(() => result.current.onUp(pointer(1500, 3)));
-    expect(result.current.guides).toEqual([]);
+    const { step, guides } = setup();
+    step((d) => d.onCornerDown(pointer(1000, 300), 'b', 0));
+    step((d) => d.onMove(pointer(1500, 3)));
+    expect(guides()).toEqual([topLine]);
+    step((d) => d.onUp(pointer(1500, 3)));
+    expect(guides()).toEqual([]);
   });
   it('shows no guide while Option is held', () => {
-    const { result } = setup();
-    act(() => result.current.onCornerDown(pointer(1000, 300), 'b', 0));
-    act(() => result.current.onMove(pointer(1500, 3, true)));
-    expect(result.current.guides).toEqual([]);
+    const { step, guides } = setup();
+    step((d) => d.onCornerDown(pointer(1000, 300), 'b', 0));
+    step((d) => d.onMove(pointer(1500, 3, true)));
+    expect(guides()).toEqual([]);
   });
   it('exposes the guide while a whole surface is dragged', () => {
-    const { result } = setup();
-    act(() => result.current.onSurfaceDown(pointer(1050, 350), 'b'));
-    act(() => result.current.onMove(pointer(1050, 53)));
-    expect(result.current.guides).toEqual([topLine]);
+    const { step, guides } = setup();
+    step((d) => d.onSurfaceDown(pointer(1050, 350), 'b'));
+    step((d) => d.onMove(pointer(1050, 53)));
+    expect(guides()).toEqual([topLine]);
+  });
+});
+
+describe('useStageDrag when the mapping is loaded again mid-drag', () => {
+  const loaded: Mapping = { ...mapOf(surf('a', 0, 0, 100, 100), surf('b', 800, 600, 100, 50)), grid: { size: 1000 } };
+  const reloadedMidDrag = () => {
+    const made = setup();
+    made.step((d) => d.onSurfaceDown(pointer(1050, 350), 'b'));
+    made.step((d) => d.onMove(pointer(1050, 53)));
+    expect(made.guides()).toEqual([topLine]);
+    made.step(() => made.dispatch({ type: 'load', mapping: loaded }));
+    return made;
+  };
+
+  it('leaves the loaded mapping alone and shows no guide until the release', () => {
+    const { box, step, guides } = reloadedMidDrag();
+    expect(guides()).toEqual([]);
+    step((d) => d.onMove(pointer(1200, 400)));
+    expect(guides()).toEqual([]);
+    step((d) => d.onUp(pointer(1200, 400)));
+    expect(box.state).toEqual(initialEditorState(loaded));
+  });
+  it('drags again from the next press, as one undo step', () => {
+    const { box, step } = reloadedMidDrag();
+    step((d) => d.onMove(pointer(1200, 400)));
+    step((d) => d.onUp(pointer(1200, 400)));
+    step((d) => d.onSurfaceDown(pointer(850, 625), 'b'));
+    step((d) => d.onMove(pointer(860, 625, true)));
+    step((d) => d.onMove(pointer(870, 625, true)));
+    step((d) => d.onUp(pointer(870, 625)));
+    expect(box.state.mapping.surfaces[1]?.corners[0]).toEqual([820, 600]);
+    expect(box.state.past).toEqual([loaded]);
+    expect(reducer(box.state, { type: 'undo' }).mapping).toEqual(loaded);
   });
 });
 
@@ -194,10 +222,10 @@ describe('useStageDrag group drag snapping and selection', () => {
     expect(dragItems(dispatch)).toEqual([{ type: 'dragItems', ids: ['g1', 'g2'], dx: 3, dy: 0 }]);
   });
   it('shows a guide when the group frame snaps to another surface edge', () => {
-    const { hook } = run({ ...emptySelection(), groupIds: ['g1'] }, { ...grouped(), grid: { size: 1 } });
-    act(() => hook.result.current.onGroupDown(pointer(50, 50), 'g1'));
-    act(() => hook.result.current.onMove(pointer(50, 53)));
-    expect(hook.result.current.guides.length).toBeGreaterThan(0);
+    const { step, guides } = live({ ...grouped(), grid: { size: 1 } }, { type: 'select', selection: { ...emptySelection(), groupIds: ['g1'] } });
+    step((d) => d.onGroupDown(pointer(50, 50), 'g1'));
+    step((d) => d.onMove(pointer(50, 53)));
+    expect(guides().length).toBeGreaterThan(0);
   });
   it('leaves no history for a press without movement', () => {
     const state = initialEditorState(grouped());
@@ -243,7 +271,7 @@ const live = (mapping: Mapping, ...setup: Action[]) => {
     act(() => f(hook.result.current));
     hook.rerender();
   };
-  return { box, dispatch, step };
+  return { box, dispatch, step, guides: () => hook.result.current.guides };
 };
 
 const editing = (mask: Mask) =>
