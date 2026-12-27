@@ -202,6 +202,27 @@ describe('IndexedDB underlay store of a dock that tells of renames late', () => 
     expect(await textAt(early, keyOf('Last'))).toBe('chosen');
   });
 
+  it('keeps the images of a collection whose renames in a row it takes for one', async () => {
+    const { early, late } = setup();
+    const renameCollection = (from: string, to: string): MappingRename => ({ kind: 'collection', url: 'ws://one', from, to });
+    await early.saveImage(keyOf('Map', 'A'), image('own'));
+    await renameAll(early, [renameCollection('A', 'B'), renameCollection('B', 'C')]);
+    await late.rename(renameCollection('A', 'C'));
+    expect(await textAt(early, keyOf('Map', 'C'))).toBe('own');
+    await late.rename(renameCollection('C', 'D'));
+    expect(await textAt(early, keyOf('Map', 'D'))).toBe('own');
+  });
+
+  it('keeps the image when it tells of a Mapping before its collection, and the other dock after it', async () => {
+    const { early, late } = setup();
+    const collection: MappingRename = { kind: 'collection', url: 'ws://one', from: 'Main', to: 'Renamed' };
+    const source = (of: string): MappingRename => ({ kind: 'source', url: 'ws://one', collection: of, from: 'Map', to: 'Wall' });
+    await early.saveImage(keyOf('Map'), image('own'));
+    await renameAll(early, [collection, source('Renamed')]);
+    await renameAll(late, [source('Main'), collection]);
+    expect(await textAt(early, keyOf('Wall', 'Renamed'))).toBe('own');
+  });
+
   it('keeps swapped names swapped', async () => {
     const { early, late } = setup();
     await early.saveImage(keyOf('Map'), image('map'));

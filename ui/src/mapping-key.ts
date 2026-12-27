@@ -5,11 +5,6 @@ export type MappingRename = { kind: 'source'; url: string; collection: string | 
 
 export const isSamePlace = (a: MappingPlace | null, b: MappingPlace | null): boolean => a?.url === b?.url && a?.collection === b?.collection && a?.source === b?.source;
 
-export const isSameRename = (a: MappingRename, b: MappingRename): boolean => {
-  if (a.url !== b.url || a.from !== b.from || a.to !== b.to) return false;
-  return a.kind === 'source' && b.kind === 'source' ? a.collection === b.collection : a.kind === b.kind;
-};
-
 /** Whether the place is, or is within, what goes by `name` where the rename happens. */
 const isNamed = (place: MappingPlace, rename: MappingRename, name: string): boolean => {
   if (place.url !== rename.url) return false;

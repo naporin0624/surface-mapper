@@ -1,4 +1,4 @@
-import { isSameRename, renamePlace, type MappingPlace, type MappingRename } from '../mapping-key';
+import { isSamePlace, renamePlace, type MappingPlace, type MappingRename } from '../mapping-key';
 
 type Entry = { id: number; at: number; rename: MappingRename };
 
@@ -17,7 +17,26 @@ const isEntry = (value: unknown): value is Entry => typeof value === 'object' &&
 
 const readEntries = (value: unknown): Entry[] => (Array.isArray(value) ? value.filter(isEntry) : []);
 
-/** The renames the docks have made in the shared database; every dock is told of each of them, in the same order. */
+const endsOf = (rename: MappingRename): { from: MappingPlace; to: MappingPlace } => {
+  const place = (name: string): MappingPlace => (rename.kind === 'source' ? { url: rename.url, collection: rename.collection, source: name } : { url: rename.url, collection: name, source: null });
+  return { from: place(rename.from), to: place(rename.to) };
+};
+
+/** The entries that together make the rename, one or several in a row; empty when it is not made yet. */
+const findMade = (ahead: readonly Entry[], rename: MappingRename): readonly Entry[] => {
+  let { from, to } = endsOf(rename);
+  let steps: readonly Entry[] = [];
+  for (const entry of ahead) {
+    const next = { from: renamePlace(from, entry.rename), to: renamePlace(to, entry.rename) };
+    // what moves both ends is a rename of the collection around them
+    if (next.from !== from && next.to === to) steps = [...steps, entry];
+    ({ from, to } = next);
+    if (isSamePlace(from, to)) return steps;
+  }
+  return [];
+};
+
+/** The renames the docks have made in the shared database; the docks are told of the same ones, though a slow list may show several as one. */
 export const createRenameLog = ({ now, openedAt }: RenameLogDeps) => {
   let seen: ReadonlySet<number> = new Set();
 
@@ -39,11 +58,11 @@ export const createRenameLog = ({ now, openedAt }: RenameLogDeps) => {
     /** Applies the rename unless another dock has done so. */
     once: (log: IDBObjectStore, rename: MappingRename, apply: () => void): void =>
       read(log, (recent, ahead) => {
-        const made = ahead.find((entry) => isSameRename(entry.rename, rename));
-        const entry = made ?? { id: Math.random(), at: now(), rename };
-        seen = new Set([...recent.map(({ id }) => id).filter((id) => seen.has(id)), entry.id]);
-        if (made !== undefined) return;
-        log.put([...recent, entry], LOG_KEY);
+        const made = findMade(ahead, rename);
+        const own: readonly Entry[] = made.length > 0 ? [] : [{ id: Math.random(), at: now(), rename }];
+        seen = new Set([...recent.map(({ id }) => id).filter((id) => seen.has(id)), ...[...made, ...own].map(({ id }) => id)]);
+        if (made.length > 0) return;
+        log.put([...recent, ...own], LOG_KEY);
         apply();
       }),
   };
