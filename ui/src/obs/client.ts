@@ -33,6 +33,7 @@ export interface ObsClient {
   onOverlayChanged(cb: (sourceName: string, enabled: boolean) => void): () => void;
   /** Fires when the set of OBS inputs (Mapping sources included) may have changed. */
   onInventoryChanged(cb: () => void): () => void;
+  onInputCreated(cb: (name: string) => void): () => void;
   /** The current scene collection; null when OBS cannot tell. */
   getSceneCollection(): Promise<string | null>;
   /** Every scene collection; null, or no such method, when they cannot be listed. */
@@ -166,6 +167,14 @@ const subscribeRenames = (obs: ObsSocket, cb: (from: string, to: string) => void
   };
 };
 
+const subscribeCreations = (obs: ObsSocket, cb: (name: string) => void): (() => void) => {
+  const handler = (e: { inputName: string }): void => cb(e.inputName);
+  obs.on('InputCreated', handler);
+  return () => {
+    obs.off('InputCreated', handler);
+  };
+};
+
 const readSceneCollections = async (obs: ObsSocket) => {
   try {
     return await obs.call('GetSceneCollectionList');
@@ -228,6 +237,7 @@ export const createClient = (obs: ObsSocket): ObsClient => {
     onMappingChanged: (cb) => subscribeVendor(obs, mappingChangedHandler(cb)),
     onOverlayChanged: (cb) => subscribeVendor(obs, overlayChangedHandler(cb)),
     onInventoryChanged: (cb) => subscribeSignals(obs, INVENTORY_EVENTS, cb),
+    onInputCreated: (cb) => subscribeCreations(obs, cb),
     getSceneCollection: () => sceneCollectionName(obs),
     listSceneCollections: () => sceneCollectionNames(obs),
     listMappingUuids: () => mappingUuids(obs),

@@ -169,6 +169,7 @@ export const createFakeConnection = (log: MockLog, getDelayMs = 800): ObsConnect
       return () => log.setCollectionChanging(() => undefined);
     },
     onCollectionChanged: () => () => undefined,
+    onInputCreated: () => () => undefined,
     onInputRenamed: () => () => undefined,
   };
   const onClose: ObsConnection['onClose'] = (cb) => {
