@@ -74,10 +74,15 @@ describe('LayerTree', () => {
     expect(dispatch).toHaveBeenCalledWith({ type: 'select', selection: { surfaceIds: [], groupIds: ['g-1'], corner: null } });
   });
 
-  it('visibility buttons are named and pressed-aware; hidden-by-group rows say so', () => {
+  it('visibility buttons tell their state by name alone, without a pressed state', () => {
     mount();
     const buttons = screen.getAllByRole('button', { name: /を(表示する|非表示にする)$/ });
-    expect(buttons.map((b) => b.getAttribute('aria-pressed'))).toEqual(['false', 'true', 'true']);
+    expect(buttons.map((b) => b.getAttribute('aria-label'))).toEqual(['Stage を表示する', 'a を非表示にする', 'b を非表示にする']);
+    expect(buttons.map((b) => b.hasAttribute('aria-pressed'))).toEqual([false, false, false]);
+  });
+
+  it('rows hidden by their group say so', () => {
+    mount();
     expect(screen.getByText('グループで非表示')).toBeTruthy();
     expect(screen.getByText('1 個')).toBeTruthy();
   });
@@ -94,7 +99,7 @@ describe('LayerTree states', () => {
   it('the drag handle comes before the chevron and the visibility toggle', () => {
     mount();
     const buttons = within(firstRow()).getAllByRole('button');
-    expect(buttons.map((b) => b.getAttribute('slot') ?? b.getAttribute('aria-pressed'))).toEqual(['drag', 'chevron', 'false']);
+    expect(buttons.map((b) => b.getAttribute('slot') ?? b.getAttribute('aria-label'))).toEqual(['drag', 'chevron', 'Stage を表示する']);
   });
 
   it('an empty group has no chevron', () => {
@@ -137,9 +142,7 @@ describe('LayerTree visibility icon', () => {
     const m: Mapping = { ...mapOf({ ...surf('a', 0, 0), visible: false }), groups: [groupOf('g-1', { visible: false })], layers: [gn('g-1', sn('a'))] };
     mount(m);
     expect(screen.queryByText('グループで非表示')).toBeNull();
-    const toggles = screen.getAllByRole('button', { name: /を表示する$/ });
-    expect(toggles).toHaveLength(2);
-    expect(toggles.every((b) => b.getAttribute('aria-pressed') === 'false')).toBe(true);
+    expect(screen.getAllByRole('button', { name: /を表示する$/ })).toHaveLength(2);
   });
   it('shows an svg icon instead of On/Off text', () => {
     mount();
@@ -155,9 +158,7 @@ describe('LayerTree visibility icon', () => {
 
   it('keeps the open eye for a surface hidden only by its group', () => {
     mount();
-    const toggle = screen.getByRole('button', { name: 'a を非表示にする' });
-    expect(toggle.getAttribute('aria-pressed')).toBe('true');
-    expect(glyphOf(toggle)).toBe(glyph(EyeIcon));
+    expect(glyphOf(screen.getByRole('button', { name: 'a を非表示にする' }))).toBe(glyph(EyeIcon));
   });
 
   it('draws the slashed eye for a hidden group', () => {

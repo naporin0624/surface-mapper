@@ -36,7 +36,7 @@ const groupEntry = (t: Messages, g: Group, count: number): Entry => ({
 const VisibilityToggle = ({ entry, dispatch }: { entry: Entry; dispatch: Dispatch<UiAction> }) => {
   const t = useT();
   return (
-    <IconButton variant="ghost" aria-pressed={entry.visible} aria-label={entry.visible ? t.layerHide(entry.name) : t.layerShow(entry.name)} onPress={() => dispatch(entry.toggle)}>
+    <IconButton variant="ghost" aria-label={entry.visible ? t.layerHide(entry.name) : t.layerShow(entry.name)} onPress={() => dispatch(entry.toggle)}>
       {entry.visible ? <EyeIcon /> : <EyeOffIcon />}
     </IconButton>
   );
