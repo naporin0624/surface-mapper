@@ -5,6 +5,7 @@ import type { createPluginFeed } from './plugin-feed';
 import { createConnectivity } from './connectivity';
 import type { RequestIds } from './request-ids';
 import { createDrainSet } from './drain-set';
+import { createOverlayClaims } from './overlay-claims';
 import { createResyncMode } from './resync-mode';
 import { createSourceSession, type LoadResult, type SessionEvent, type SourceSession } from './source-session';
 
@@ -23,13 +24,13 @@ export type SwitcherDeps = {
   emit: (e: SwitcherEvent) => void;
 };
 
-type Opening = { source: string; editor: EditorState; overlayEnabled: boolean; online: boolean };
+type Opening = { source: string; editor: EditorState; overlayEnabled: boolean; overlayClaimed: boolean; online: boolean };
 
 const createSession = (d: SwitcherDeps, draining: ReturnType<typeof createDrainSet>, o: Opening): SourceSession => {
   const session: SourceSession = createSourceSession({
     ...d,
     source: o.source,
-    initial: { editor: o.editor, overlayEnabled: o.overlayEnabled },
+    initial: { editor: o.editor, overlayEnabled: o.overlayEnabled, overlayClaimed: o.overlayClaimed },
     online: o.online,
     onDrained: () => draining.remove(session),
   });
@@ -66,12 +67,15 @@ const createActiveSlot = () => {
   };
 };
 
-/** Owns the active source session, the old ones still delivering their last edit, and the online flag. */
-export const createSwitcher = (d: SwitcherDeps) => {
-  const slot = createActiveSlot();
-  const draining = createDrainSet();
-  const connectivity = createConnectivity({ initial: d.online, active: slot.current, draining, onChange: (online) => d.emit({ type: 'onlineChanged', online }) });
+type OpenerParts = {
+  slot: ReturnType<typeof createActiveSlot>;
+  draining: ReturnType<typeof createDrainSet>;
+  claims: ReturnType<typeof createOverlayClaims>;
+  isOnline: () => boolean;
+};
 
+/** Moves the active slot from one source to the next, along with what the old session still owes. */
+const createOpener = (d: SwitcherDeps, { slot, draining, claims, isOnline }: OpenerParts) => {
   const leave = (): void => {
     const leaving = slot.take();
     if (leaving === null) return;
@@ -82,7 +86,8 @@ export const createSwitcher = (d: SwitcherDeps) => {
   const activate = (source: string, loaded: LoadResult, handed: Mapping | null): void => {
     const updates = d.feed.since(source, loaded.seq);
     const editor = handed === null ? loaded.editor : initialEditorState(handed);
-    const created = createSession(d, draining, { source, editor, overlayEnabled: updates.overlay ?? loaded.overlayEnabled, online: connectivity.isOnline() });
+    const overlayEnabled = updates.overlay ?? loaded.overlayEnabled;
+    const created = createSession(d, draining, { source, editor, overlayEnabled, overlayClaimed: claims.take(source), online: isOnline() });
     slot.put(created);
     d.emit({ type: 'sourceChanged', source });
     if (slot.current() !== created) return;
@@ -91,15 +96,42 @@ export const createSwitcher = (d: SwitcherDeps) => {
   };
 
   const open = (source: string, loaded: LoadResult): void => {
-    if (slot.current()?.source === source) return;
+    const leaving = slot.current();
+    if (leaving?.source === source) return;
+    if (leaving?.ownedOverlay() === source) {
+      claims.keep(source);
+      leaving.disownOverlay();
+    }
     leave();
     activate(source, loaded, draining.takeOver(source));
   };
+
+  return { leave, open };
+};
+
+/** Owns the active source session, the old ones still delivering their last edit, and the online flag. */
+export const createSwitcher = (d: SwitcherDeps) => {
+  const slot = createActiveSlot();
+  const draining = createDrainSet();
+  const claims = createOverlayClaims();
+  const connectivity = createConnectivity({ initial: d.online, active: slot.current, draining, onChange: (online) => d.emit({ type: 'onlineChanged', online }) });
+
+  const { leave, open } = createOpener(d, { slot, draining, claims, isOnline: connectivity.isOnline });
 
   const close = (): void => {
     if (slot.current() === null) return;
     leave();
     d.emit({ type: 'sourceChanged', source: null });
+  };
+
+  const abandonAll = (): boolean => {
+    claims.keep(slot.current()?.ownedOverlay() ?? null);
+    return abandonSessions(slot.take(), draining, d.emit);
+  };
+
+  const sourceRenamed = (from: string, to: string): void => {
+    slot.current()?.sourceRenamed(from, to);
+    claims.sourceRenamed(from, to);
   };
 
   const dispose = (): void => {
@@ -113,7 +145,8 @@ export const createSwitcher = (d: SwitcherDeps) => {
     isOnline: connectivity.isOnline,
     open,
     close,
-    abandonAll: (): boolean => abandonSessions(slot.take(), draining, d.emit),
+    abandonAll,
+    sourceRenamed,
     goOffline: connectivity.goOffline,
     reconnect: connectivity.reconnect,
     startResync: slot.startResync,

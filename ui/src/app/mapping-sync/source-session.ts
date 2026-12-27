@@ -18,7 +18,7 @@ export type SessionEvent = { type: 'editorChanged'; editor: EditorState } | { ty
 export type SessionDeps = {
   client: ObsClient;
   source: string;
-  initial: { editor: EditorState; overlayEnabled: boolean };
+  initial: { editor: EditorState; overlayEnabled: boolean; overlayClaimed: boolean };
   online: boolean;
   now: () => number;
   setTimer: (fn: () => void, ms: number) => unknown;
@@ -108,7 +108,7 @@ const createSessionParts = (d: SessionDeps) => {
   const emitOverlay = (enabled: boolean): void => {
     if (!state.closed()) d.emit({ type: 'overlayChanged', enabled });
   };
-  const overlay = createOverlayControl({ client, source, state, initial: d.initial.overlayEnabled, emit: emitOverlay, fail });
+  const overlay = createOverlayControl({ client, source, state, initial: d.initial.overlayEnabled, claimed: d.initial.overlayClaimed, emit: emitOverlay, fail });
   const dispatcher = createDispatcher({
     state,
     onCommit: (prev, next, action) => commit({ state, overlay, reloader, outbox, resync }, prev, next, action),
@@ -238,6 +238,9 @@ export const createSourceSession = (d: SessionDeps) => {
     applyRemote: (mapping: Mapping, overlayEnabled: boolean | undefined, requestId: string | null): void => applyRemote(p, mapping, overlayEnabled, requestId),
     applyStaleEcho: (overlayEnabled: boolean | undefined): void => applyStaleEcho(p, overlayEnabled),
     adoptOverlay: p.overlay.adopt,
+    sourceRenamed: p.overlay.sourceRenamed,
+    ownedOverlay: p.overlay.ownedSource,
+    disownOverlay: p.overlay.disown,
     applyImport: (mapping: Mapping): Promise<boolean> => importMapping(p, mapping),
     importing: p.imports.pending,
     close: (): boolean => close(p),

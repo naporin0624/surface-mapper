@@ -122,7 +122,7 @@ export const createMappingSync = (deps: MappingSyncDeps) => {
   };
 
   const nonce = deps.instanceNonce ?? randomNonce();
-  const feed = createPluginFeed({ client: deps.client, ...routeToActive(() => switcher.current(), nonce) });
+  const feed = createPluginFeed({ client: deps.client, ...routeToActive(() => switcher.current(), nonce), onRenamed: (from, to) => switcher.sourceRenamed(from, to) });
 
   const switcher = createSwitcher(switcherDeps(deps, nonce, feed, emit));
 
@@ -157,7 +157,7 @@ export const createMappingSync = (deps: MappingSyncDeps) => {
     },
     setOverlay: (enabled: boolean): void => switcher.current()?.setOverlay(enabled),
     applyImport: importer(switcher, emit),
-    /** Subscribes MappingChanged/OverlayChanged of all sources until the returned stop (idempotent). */
+    /** Subscribes MappingChanged/OverlayChanged and the renames of all sources until the returned stop (idempotent). */
     watchRemote: (): (() => void) => feed.watch(),
     /** Runs the idle and divergence resyncs on the active source (and the ones opened later) until the returned stop. */
     startResync: switcher.startResync,
