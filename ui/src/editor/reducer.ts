@@ -2,7 +2,7 @@ import { fitsDepth, moveNodes, sortSurfacesByLayers, type NodeTarget } from '../
 import type { Group, Mapping, Mask, Point, Surface } from '../model/mapping';
 import { MAX_SPACING } from '../model/validate-tree';
 import { alignDeltas, distributeDeltas, itemsReference, translateSurface, type AlignMode } from '../geometry/align';
-import { rectCorners, type Bounds } from '../geometry/rect';
+import { fitCorners, rectCorners, type Bounds } from '../geometry/rect';
 import { tileSurfaces, type LineTile, type TileGrid } from '../geometry/tile';
 import { followCorner } from '../layout/follow-corner';
 import { layoutTree } from '../layout/layout-tree';
@@ -317,7 +317,7 @@ const handlers: Handlers = {
   setBounds: (s, a) =>
     commit(
       s,
-      mapSurface(s.mapping, a.surfaceId, (x) => ({ ...x, corners: rectCorners(a.bounds) })),
+      mapSurface(s.mapping, a.surfaceId, (x) => ({ ...x, corners: fitCorners(x, a.bounds) })),
     ),
   align: (s, a) => (movableItems(s.mapping, s.selection).length < 1 ? s : commit(s, aligned(s, a.mode))),
   distribute: (s, a) => (movableItems(s.mapping, s.selection).length < 3 ? s : commit(s, distributed(s, a.axis))),
