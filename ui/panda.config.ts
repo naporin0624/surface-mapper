@@ -10,12 +10,6 @@ export default defineConfig({
   jsxFramework: 'react',
   theme: {
     extend: {
-      keyframes: {
-        marching: {
-          '0%': { backgroundPosition: '0 0, 0 100%, 0 0, 100% 0' },
-          '100%': { backgroundPosition: '8px 0, -8px 100%, 0 -8px, 100% 8px' },
-        },
-      },
       semanticTokens: {
         colors: {
           // around the canvas on the stage

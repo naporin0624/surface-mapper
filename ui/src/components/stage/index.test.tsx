@@ -109,3 +109,10 @@ describe('Stage focus on mount', () => {
     expect(document.activeElement).toBe(control);
   });
 });
+
+describe('Stage focus ring', () => {
+  it('has no focus styling of its own, so the shared ring with its input modality rule applies', () => {
+    const classes = [...renderStage().getByRole('application').classList];
+    expect(classes.filter((name) => /focusVisible|focus-visible/.test(name))).toEqual([]);
+  });
+});

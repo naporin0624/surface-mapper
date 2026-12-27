@@ -1,27 +1,5 @@
 import { css } from '../../styled-system/css';
 
-const gradient = 'linear-gradient(90deg, token(colors.accent.base) 50%, transparent 0)';
-const gradientV = 'linear-gradient(0deg, token(colors.accent.base) 50%, transparent 0)';
-
-export const focusRing = {
-  position: 'relative',
-  _focusVisible: {
-    outline: 'none',
-    _after: {
-      content: '""',
-      position: 'absolute',
-      inset: '[-3px]',
-      pointerEvents: 'none',
-      backgroundImage: `${gradient}, ${gradient}, ${gradientV}, ${gradientV}`,
-      backgroundRepeat: 'repeat-x, repeat-x, repeat-y, repeat-y',
-      backgroundSize: '8px 1px, 8px 1px, 1px 8px, 1px 8px',
-      backgroundPosition: '0 0, 0 100%, 0 0, 100% 0',
-      animation: '[marching 0.6s linear infinite]',
-      _motionReduce: { animation: '[none]' },
-    },
-  },
-} as const;
-
 export const rowCls = css({ display: 'flex', alignItems: 'center', gap: '2', flexWrap: 'wrap' });
 
 export const barCls = css({ paddingInline: '2', paddingBlock: '1', bg: 'bg.surface', borderBottomWidth: '1px', borderBottomStyle: 'solid', borderBottomColor: 'border.subtle' });
