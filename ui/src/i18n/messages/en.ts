@@ -168,6 +168,7 @@ export const en: Messages = {
   errorDiscardedUnconfirmed: 'The scene collection could not be confirmed, so unsent changes were discarded.',
   errorDiscardedOriginChanged: 'The connection now points to another OBS address, so unsent changes were discarded.',
   errorDiscardedRecreated: 'The Mapping was replaced by another one of the same name, so unsent changes were discarded.',
+  errorDiscardedUnidentified: 'The Mapping could not be confirmed to be the same one as before, so unsent changes were discarded.',
   errorDiscardedRemoved: 'The Mapping can no longer be found, so unsent changes were discarded.',
   errorImportChecking: 'Still checking the scene collection. Wait a moment, then import again.',
   errorImportDisconnected: 'Not connected to OBS, so nothing was imported. Connect, then import again.',

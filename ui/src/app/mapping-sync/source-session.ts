@@ -264,6 +264,8 @@ export const createSourceSession = (d: SessionDeps) => {
     ownsOverlay: p.overlay.owned,
     applyImport: (mapping: Mapping): Promise<boolean> => importMapping(p, mapping),
     importing: p.imports.pending,
+    /** Whether an edit is still to be sent, or to be given back by an import. */
+    holdsEdit: (): boolean => (p.state.unsent() ?? p.imports.displaced()) !== null,
     close: (): boolean => close(p),
     handOver: (): Mapping | null => handOver(p),
     /** Takes over an edit another session of this source had not delivered yet. */

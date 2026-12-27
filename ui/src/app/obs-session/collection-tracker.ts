@@ -69,6 +69,8 @@ export const createCollectionTracker = () => {
     },
     /** Renamed, but perhaps still loading: OBS 31 announces the end, OBS 30 announces nothing. */
     isRenaming: (next: Sighting): boolean => latest !== null && !signals.announced && renameOf({ ...signals, previous: latest, next, known }) !== null,
+    /** Whether observe() would tell of another collection. */
+    isSwitch: (next: Sighting, stillOpen: boolean): boolean => moveTo(next, stillOpen).kind === 'switched',
     /** What the list says about the collection of the earlier lists; `stillOpen` when it has the selected Mapping. */
     observe: (next: Sighting, stillOpen: boolean): CollectionMove => {
       const move = moveTo(next, stillOpen);
